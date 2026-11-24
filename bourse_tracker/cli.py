@@ -28,6 +28,14 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "-o", "--output", default=f"output/rapport_{date.today():%Y-%m-%d}.xlsx",
         help="Fichier Excel de sortie",
     )
+    parser.add_argument(
+        "--gsheet", metavar="CLASSEUR",
+        help="Exporte aussi vers Google Sheets (URL, identifiant ou nom du classeur)",
+    )
+    parser.add_argument(
+        "--credentials", metavar="FICHIER_JSON",
+        help="Clé JSON du compte de service Google (défaut : emplacement standard de gspread)",
+    )
     parser.add_argument("-v", "--verbose", action="store_true", help="Logs détaillés")
     return parser.parse_args(argv)
 
@@ -48,6 +56,16 @@ def main(argv: list[str] | None = None) -> int:
 
     path = build_report(prices, args.output)
     logging.info("Rapport généré : %s (%d/%d tickers)", path, len(prices), len(tickers))
+
+    if args.gsheet:
+        from .gsheet_export import export_to_gsheet
+
+        try:
+            url = export_to_gsheet(prices, args.gsheet, args.credentials)
+        except Exception as exc:
+            logging.error("Export Google Sheets impossible : %s", exc)
+            return 2
+        logging.info("Google Sheet mis à jour : %s", url)
     return 0
 
 

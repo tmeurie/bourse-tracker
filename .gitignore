@@ -4,3 +4,8 @@ __pycache__/
 .pytest_cache/
 output/
 *.xlsx
+
+# Clés Google (ne jamais publier)
+credentials.json
+service_account*.json
+*-key.json

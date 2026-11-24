@@ -27,6 +27,7 @@ Outil en ligne de commande en **Python** qui récupère les cours de bourse (act
 - Rapport Excel généré automatiquement :
   - une feuille **Synthèse** comparant tous les actifs (mise en forme conditionnelle vert/rouge)
   - une feuille par actif avec les données et un **graphique** cours + moyennes mobiles
+- Export optionnel vers **Google Sheets** (API Google, compte de service)
 - Gestion des erreurs : un ticker invalide est signalé sans bloquer les autres
 - Tests unitaires (pytest), intégration continue (GitHub Actions) et image **Docker**
 
@@ -55,7 +56,27 @@ python -m bourse_tracker AAPL TSLA AIR.PA -p 6mo -o output/mon_rapport.xlsx
 | `tickers` | Symboles Yahoo Finance | `AAPL MSFT MC.PA BNP.PA BTC-USD` |
 | `-p, --period` | `1mo`, `3mo`, `6mo`, `1y`, `2y`, `5y`, `max` | `1y` |
 | `-o, --output` | Chemin du fichier Excel | `output/rapport_<date>.xlsx` |
+| `--gsheet` | Exporte aussi vers ce Google Sheet (nom, ID ou URL) | — |
+| `--credentials` | Clé JSON du compte de service Google | emplacement gspread |
 | `-v, --verbose` | Logs détaillés | — |
+
+### Export vers Google Sheets
+
+En plus du fichier Excel, le rapport peut être écrit dans un Google Sheet : une feuille **Synthèse**, puis une feuille par actif, mises à jour à chaque exécution.
+
+```bash
+python -m bourse_tracker AAPL MC.PA --gsheet "Suivi bourse" --credentials credentials.json
+```
+
+`--gsheet` accepte le nom, l'identifiant ou l'URL du classeur.
+
+**Configuration (une seule fois) :**
+
+1. Dans la [console Google Cloud](https://console.cloud.google.com/), créer un projet puis activer les API **Google Sheets** et **Google Drive**.
+2. Créer un **compte de service** (IAM et administration → Comptes de service), puis une **clé JSON**. L'enregistrer sous `credentials.json` à la racine du projet. Ce fichier est ignoré par git : ne jamais le publier.
+3. Créer un Google Sheet et le **partager en tant qu'éditeur** avec l'adresse e-mail du compte de service (`...@...iam.gserviceaccount.com`).
+
+Sans `--credentials`, gspread cherche la clé à son emplacement par défaut (`%APPDATA%\gspread\service_account.json` sous Windows, `~/.config/gspread/service_account.json` sous Linux/Mac).
 
 ### Avec Docker
 
@@ -80,6 +101,7 @@ bourse_tracker/
 ├── fetch.py          # Récupération des données (yfinance)
 ├── indicators.py     # Calculs financiers (pandas)
 ├── excel_report.py   # Génération du classeur Excel (openpyxl)
+├── gsheet_export.py  # Export vers Google Sheets (gspread)
 └── cli.py            # Interface en ligne de commande (argparse)
 tests/                # Tests unitaires (pytest)
 Dockerfile            # Conteneurisation
@@ -88,7 +110,7 @@ Dockerfile            # Conteneurisation
 
 ## Technologies
 
-Python 3.10+ · pandas · yfinance · openpyxl · pytest · Docker · GitHub Actions
+Python 3.10+ · pandas · yfinance · openpyxl · gspread (API Google Sheets) · pytest · Docker · GitHub Actions
 
 ## Avertissement
 
