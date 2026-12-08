@@ -9,3 +9,7 @@ output/
 credentials.json
 service_account*.json
 *-key.json
+
+# Journaux d'exécution
+logs/
+*.log

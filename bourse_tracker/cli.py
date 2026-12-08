@@ -6,6 +6,7 @@ import argparse
 import logging
 import sys
 from datetime import date
+from pathlib import Path
 
 from .excel_report import build_report
 from .fetch import fetch_many
@@ -37,16 +38,36 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Clé JSON du compte de service Google (défaut : emplacement standard de gspread)",
     )
     parser.add_argument("-v", "--verbose", action="store_true", help="Logs détaillés")
+    parser.add_argument(
+        "--log-file", metavar="FICHIER",
+        help="Enregistre aussi les logs (niveau DEBUG inclus) dans ce fichier",
+    )
     return parser.parse_args(argv)
+
+
+def setup_logging(verbose: bool = False, log_file: str | Path | None = None) -> None:
+    """Configure les logs : console (INFO, ou DEBUG avec -v) et fichier optionnel (DEBUG)."""
+    console = logging.StreamHandler()
+    console.setLevel(logging.DEBUG if verbose else logging.INFO)
+    console.setFormatter(logging.Formatter("%(asctime)s [%(levelname)s] %(message)s", "%H:%M:%S"))
+    handlers: list[logging.Handler] = [console]
+
+    if log_file:
+        path = Path(log_file)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        file_handler = logging.FileHandler(path, encoding="utf-8")
+        file_handler.setLevel(logging.DEBUG)
+        file_handler.setFormatter(
+            logging.Formatter("%(asctime)s [%(levelname)s] %(name)s : %(message)s", "%Y-%m-%d %H:%M:%S")
+        )
+        handlers.append(file_handler)
+
+    logging.basicConfig(level=logging.DEBUG, handlers=handlers, force=True)
 
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
-    logging.basicConfig(
-        level=logging.DEBUG if args.verbose else logging.INFO,
-        format="%(asctime)s [%(levelname)s] %(message)s",
-        datefmt="%H:%M:%S",
-    )
+    setup_logging(args.verbose, args.log_file)
 
     tickers = [t.upper() for t in args.tickers]
     prices = fetch_many(tickers, args.period)

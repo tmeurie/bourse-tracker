@@ -59,6 +59,12 @@ python -m bourse_tracker AAPL TSLA AIR.PA -p 6mo -o output/mon_rapport.xlsx
 | `--gsheet` | Exporte aussi vers ce Google Sheet (nom, ID ou URL) | — |
 | `--credentials` | Clé JSON du compte de service Google | emplacement gspread |
 | `-v, --verbose` | Logs détaillés | — |
+| `--log-file` | Enregistre aussi les logs (DEBUG inclus) dans un fichier | — |
+
+```bash
+# Garder une trace de chaque exécution
+python -m bourse_tracker AAPL MC.PA --log-file logs/bourse.log
+```
 
 ### Export vers Google Sheets
 
