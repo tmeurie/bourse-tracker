@@ -147,3 +147,27 @@ def test_fraicheur_des_donnees():
 def test_maxage_invalide(app):
     with pytest.raises(ApiError, match="maxage"):
         app.handle("/api/prices", {"tickers": ["AAPL"], "maxage": ["bientôt"]})
+
+
+def test_routes_analyse(app):
+    app.events_fetcher = lambda t: {"ticker": t, "calendar": [], "dividends": [], "news": [], "errors": []}
+    _, res = get_json(app, "/api/analysis", ticker="AAPL", benchmark="^GSPC")
+    assert [b["strategy"] for b in res["backtests"]] == ["croisement", "rsi", "bollinger"]
+    assert res["benchmark"]["ticker"] == "^GSPC" and res["benchmark"]["beta"] == pytest.approx(1, abs=0.01)
+    _, fx = get_json(app, "/api/fx", currencies="USD,EUR")
+    assert fx["rates"]["EUR"] == 1.0 and fx["rates"]["USD"] > 0
+    _, ev = get_json(app, "/api/events", ticker="AAPL")
+    assert ev["ticker"] == "AAPL"
+    _, risk = get_json(app, "/api/risk", tickers="AAPL,MSFT", weights="1,3")
+    assert risk["weights"] == {"AAPL": 25.0, "MSFT": 75.0}
+    status, ctype, body, _ = app.handle("/api/summary", {"tickers": ["AAPL"]})
+    assert ctype.startswith("text/markdown") and body.decode().startswith("# Résumé")
+    with pytest.raises(ApiError):
+        app.handle("/api/fx", {"currencies": ["dollars"]})
+    with pytest.raises(ApiError):
+        app.handle("/api/risk", {"tickers": ["AAPL"], "weights": ["1,2"]})
+
+
+def test_fichiers_pwa(app):
+    for path in ("/manifest.webmanifest", "/sw.js", "/icon.svg"):
+        assert app.handle(path, {})[0] == 200

@@ -1,0 +1,14 @@
+{
+  "name": "Bourse Tracker",
+  "short_name": "Bourse",
+  "description": "Suivi de cours boursiers avec croisement des sources.",
+  "lang": "fr",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0c1714",
+  "theme_color": "#0c1714",
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

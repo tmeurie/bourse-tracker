@@ -94,6 +94,12 @@ def consolidate(frames: dict[str, pd.DataFrame], tolerance: float = DEFAULT_TOLE
         "max_gap": round(float(day_gap.max()), 4) if n_compared else None,
         "tolerance": tolerance,
         "status": status,
+        # Écart de chaque source avec la médiane, jour par jour (fiabilité dans le temps)
+        "gap_series": {
+            "dates": [d.strftime("%Y-%m-%d") for d in gaps.index[compared]],
+            "gaps": {label: [None if pd.isna(v) else round(float(v), 3) for v in gaps.loc[compared, label]]
+                     for label in labels},
+        },
     }
 
     # Ouverture, plus haut, plus bas et volume : source prioritaire ; clôture : médiane
