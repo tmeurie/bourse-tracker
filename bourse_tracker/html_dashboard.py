@@ -42,6 +42,7 @@ def dashboard_data(prices: dict[str, pd.DataFrame], period: str = "1y") -> dict:
             "mm20": _clean(df["MM20"]),
             "mm50": _clean(df["MM50"]),
             "trend": trend_signal(df),
+            "source": raw.attrs.get("source", "Yahoo Finance"),
         })
     return {"generated": date.today().isoformat(), "period": period, "tickers": tickers}
 

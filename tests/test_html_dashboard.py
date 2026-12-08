@@ -59,7 +59,7 @@ def test_build_dashboard_sans_donnees(tmp_path):
 
 
 def test_cli_option_html(tmp_path, monkeypatch):
-    monkeypatch.setattr(cli, "fetch_many", lambda tickers, period: {"AAA": make_prices()})
+    monkeypatch.setattr(cli, "fetch_many", lambda tickers, period, sources=None: {"AAA": make_prices()})
     monkeypatch.setattr(cli, "setup_logging", lambda *args: None)
     xlsx = tmp_path / "rapport.xlsx"
 

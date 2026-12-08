@@ -157,7 +157,7 @@
     <div class="chart" id="detail"></div>
   </section>
 
-  <footer>Données Yahoo Finance. Projet pédagogique : ces indicateurs ne constituent pas un conseil en investissement.</footer>
+  <footer><span id="sources"></span> Projet pédagogique : ces indicateurs ne constituent pas un conseil en investissement.</footer>
 </main>
 
 <script id="data" type="application/json">/*__DATA__*/</script>
@@ -391,6 +391,9 @@
   function renderHeader() {
     const generated = fDate.format(new Date(parseDay(D.generated)));
     document.getElementById("meta").textContent = `Rapport du ${generated}, ${assets.length} actifs`;
+    const used = [...new Set(assets.map(a => a.source || "Yahoo Finance"))];
+    document.getElementById("sources").textContent =
+      `Source${used.length > 1 ? "s" : ""} des données : ${used.join(", ")}.`;
     const r = RANGES.find(x => x.id === state.range);
     const ranked = assets.map(a => ({ a, m: metrics(a) })).filter(x => x.m.perf != null).sort((p, q) => q.m.perf - p.m.perf);
     const h = document.getElementById("headline");
@@ -487,6 +490,7 @@
     document.getElementById("t-detail").textContent = `Détail de ${a.ticker}`;
     document.getElementById("stats").innerHTML = [
       ["Dernier cours", num(m.last)], ["Plus haut", num(m.hi)], ["Plus bas", num(m.lo)], ["Performance", pct(m.perf)],
+      ["Source", esc(a.source || "Yahoo Finance")],
     ].map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("");
     const lines = [
       { key: "close", name: "Cours de clôture", color: "var(--ink)", width: 2 },

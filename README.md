@@ -17,6 +17,7 @@ Outil en ligne de commande en **Python** qui récupère les cours de bourse (act
 ## Fonctionnalités
 
 - Récupération de l'historique de plusieurs actifs en une commande (`AAPL`, `MC.PA`, `BTC-USD`…)
+- Plusieurs sources de données (Yahoo Finance, Coinbase, Alpha Vantage, fichiers CSV) avec repli automatique
 - Calcul d'indicateurs :
   - rendement journalier
   - moyennes mobiles 20 et 50 jours
@@ -60,12 +61,32 @@ python -m bourse_tracker AAPL TSLA AIR.PA -p 6mo -o output/mon_rapport.xlsx
 | `--credentials` | Clé JSON du compte de service Google | emplacement gspread |
 | `-v, --verbose` | Logs détaillés | — |
 | `--log-file` | Enregistre aussi les logs (DEBUG inclus) dans un fichier | — |
+| `-s, --source` | Sources par ordre de priorité : `yahoo`, `coinbase`, `alphavantage`, `csv` | `yahoo` |
+| `--csv-dir` | Dossier des fichiers `<TICKER>.csv` | `data` |
 | `--html [FICHIER]` | Génère aussi un tableau de bord HTML interactif | même nom que le rapport, en `.html` |
 
 ```bash
 # Garder une trace de chaque exécution
 python -m bourse_tracker AAPL MC.PA --log-file logs/bourse.log
 ```
+
+### Sources de données
+
+```bash
+# Cryptos via Coinbase, le reste via Yahoo Finance, puis fichiers CSV en dernier recours
+python -m bourse_tracker BTC-USD ETH-EUR AAPL MC.PA --source coinbase,yahoo,csv
+```
+
+Les sources sont essayées dans l'ordre indiqué. Si l'une échoue (réseau, ticker inconnu, quota), la suivante prend le relais. Une source qui ne gère pas un ticker est ignorée pour ce ticker.
+
+| Source | Couverture | Clé API |
+|---|---|---|
+| `yahoo` | Actions, indices, ETF, cryptos | non |
+| `coinbase` | Paires crypto (`BTC-USD`, `ETH-EUR`…) | non |
+| `alphavantage` | Actions (surtout US) | oui, gratuite : variable `ALPHAVANTAGE_API_KEY` |
+| `csv` | Vos propres fichiers `data/<TICKER>.csv` (colonnes `Date` et `Close` au minimum, séparateur `,` ou `;`) | non |
+
+La source utilisée pour chaque actif est indiquée dans les logs et dans le tableau de bord.
 
 ### Tableau de bord interactif
 
@@ -119,7 +140,8 @@ Les tests n'utilisent pas le réseau : les indicateurs et la génération Excel 
 
 ```
 bourse_tracker/
-├── fetch.py          # Récupération des données (yfinance)
+├── sources.py        # Sources de données (Yahoo, Coinbase, Alpha Vantage, CSV)
+├── fetch.py          # Récupération avec repli entre sources
 ├── indicators.py     # Calculs financiers (pandas)
 ├── excel_report.py   # Génération du classeur Excel (openpyxl)
 ├── gsheet_export.py  # Export vers Google Sheets (gspread)

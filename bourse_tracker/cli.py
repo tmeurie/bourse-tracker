@@ -10,10 +10,22 @@ from pathlib import Path
 
 from .excel_report import build_report
 from .fetch import fetch_many
+from .sources import SOURCES, get_sources
 
 DEFAULT_TICKERS = ["AAPL", "MSFT", "MC.PA", "BNP.PA", "BTC-USD"]
 VALID_PERIODS = ["1mo", "3mo", "6mo", "1y", "2y", "5y", "max"]
 AUTO_HTML = "auto"
+
+
+def _source_list(value: str) -> list[str]:
+    """Valide une liste de sources du type "yahoo,coinbase"."""
+    names = [n.strip().lower() for n in value.split(",") if n.strip()]
+    unknown = [n for n in names if n not in SOURCES]
+    if not names or unknown:
+        raise argparse.ArgumentTypeError(
+            f"source inconnue : {', '.join(unknown) or value!r} (choix : {', '.join(SOURCES)})"
+        )
+    return names
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -29,6 +41,15 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "-o", "--output", default=f"output/rapport_{date.today():%Y-%m-%d}.xlsx",
         help="Fichier Excel de sortie",
+    )
+    parser.add_argument(
+        "-s", "--source", default="yahoo", type=_source_list, metavar="SOURCES",
+        help="Sources de données par ordre de priorité, séparées par des virgules "
+             f"({', '.join(SOURCES)} ; défaut : yahoo). Une source en échec passe la main à la suivante.",
+    )
+    parser.add_argument(
+        "--csv-dir", default="data", metavar="DOSSIER",
+        help="Dossier des fichiers <TICKER>.csv pour la source csv (défaut : data)",
     )
     parser.add_argument(
         "--html", metavar="FICHIER", nargs="?", const=AUTO_HTML,
@@ -76,7 +97,7 @@ def main(argv: list[str] | None = None) -> int:
     setup_logging(args.verbose, args.log_file)
 
     tickers = [t.upper() for t in args.tickers]
-    prices = fetch_many(tickers, args.period)
+    prices = fetch_many(tickers, args.period, get_sources(args.source, args.csv_dir))
     if not prices:
         logging.error("Aucun ticker n'a pu être récupéré.")
         return 1
