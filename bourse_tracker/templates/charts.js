@@ -226,7 +226,7 @@
     const n = a.dates.length;
     if (n < 2) { host.innerHTML = '<p class="empty">Pas assez de séances pour tracer le graphique.</p>'; return; }
     const show = o.show;
-    const panes = [{ id: "main", h: 300 }];
+    const panes = [{ id: "main", h: o.mainH || 300 }];
     if (show.has("volume") && a.volume.some(v => v)) panes.push({ id: "volume", h: 64 });
     if (show.has("rsi")) panes.push({ id: "rsi", h: 88 });
     if (show.has("macd")) panes.push({ id: "macd", h: 96 });
@@ -283,6 +283,44 @@
     }
     if (show.has("mm20")) svg += `<path d="${path(a.mm20, P.main)}" fill="none" stroke="var(--s1)" stroke-width="1.75" stroke-dasharray="5 4"/>`;
     if (show.has("mm50")) svg += `<path d="${path(a.mm50, P.main)}" fill="none" stroke="var(--s2)" stroke-width="1.75" stroke-dasharray="5 4"/>`;
+    // Signaux techniques (▲ haussier sous la bougie, ▼ baissier au-dessus)
+    const dateIdx = new Map(a.dates.map((d, i) => [d, i]));
+    if (show.has("signals") && o.signals) {
+      for (const sg of o.signals) {
+        const i = dateIdx.get(sg.date);
+        if (i == null) continue;
+        const up = sg.type === "golden" || sg.type === "bb_up";
+        const cx = x(i), yy = up ? P.main.y(a.low[i] ?? a.close[i]) + 10 : P.main.y(a.high[i] ?? a.close[i]) - 10;
+        const d = up ? `M${cx - 5},${yy + 7}L${cx + 5},${yy + 7}L${cx},${yy}Z` : `M${cx - 5},${yy - 7}L${cx + 5},${yy - 7}L${cx},${yy}Z`;
+        const big = sg.type === "golden" || sg.type === "death";
+        svg += `<path d="${d}" fill="var(--${up ? "up" : "down"})" opacity="${big ? 1 : .55}"><title>${esc(sg.date)} : ${esc(sg.label)}</title></path>`;
+      }
+    }
+    // Tracés de l'utilisateur
+    const priceAt = py => P.main.lo + (P.main.y0 + P.main.h - py) / P.main.h * (P.main.hi - P.main.lo);
+    const FIB = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
+    for (const dr of o.drawings || []) {
+      const i1 = dateIdx.get(dr.d1), i2 = dateIdx.get(dr.d2);
+      if (dr.type === "hline") {
+        const yy = P.main.y(dr.p1);
+        if (yy < P.main.y0 || yy > P.main.y0 + P.main.h) continue;
+        svg += `<line x1="${m.l}" x2="${W - m.r}" y1="${yy}" y2="${yy}" stroke="var(--ink-2)" stroke-width="1.25" stroke-dasharray="6 4"/>`;
+        svg += `<text class="axis draw-label" x="${W - m.r - 4}" y="${yy - 4}" text-anchor="end">${num(dr.p1)}</text>`;
+      } else if (i1 != null && i2 != null && dr.type === "trend") {
+        // Prolongée vers la droite, comme sur les plateformes de trading
+        const slope = (dr.p2 - dr.p1) / ((i2 - i1) || 1), iEnd = n - 1;
+        svg += `<line x1="${x(i1)}" y1="${P.main.y(dr.p1)}" x2="${x(iEnd)}" y2="${P.main.y(dr.p1 + slope * (iEnd - i1))}" stroke="var(--ink-2)" stroke-width="1.5" clip-path="url(#main-clip)"/>`;
+        svg += `<circle cx="${x(i1)}" cy="${P.main.y(dr.p1)}" r="3" fill="var(--ink-2)"/><circle cx="${x(i2)}" cy="${P.main.y(dr.p2)}" r="3" fill="var(--ink-2)"/>`;
+      } else if (i1 != null && i2 != null && dr.type === "fib") {
+        for (const f of FIB) {
+          const v = dr.p2 + (dr.p1 - dr.p2) * f, yy = P.main.y(v);
+          if (yy < P.main.y0 || yy > P.main.y0 + P.main.h) continue;
+          svg += `<line x1="${x(Math.min(i1, i2))}" x2="${W - m.r}" y1="${yy}" y2="${yy}" stroke="var(--ink-2)" stroke-width="1" opacity="${f === 0 || f === 1 ? .9 : .6}"/>`;
+          svg += `<text class="axis draw-label" x="${W - m.r - 4}" y="${yy - 3}" text-anchor="end">${n1.format(f * 100)} % : ${num(v)}</text>`;
+        }
+      }
+    }
+    svg += `<defs><clipPath id="main-clip"><rect x="${m.l}" y="${P.main.y0}" width="${iw}" height="${P.main.h}"/></clipPath></defs>`;
     if (P.volume) {
       const bw = Math.max(1, step * 0.62);
       a.volume.forEach((v, i) => { if (!v) return; const up = (a.close[i] ?? 0) >= (a.open[i] ?? a.close[i] ?? 0); const y = P.volume.y(v); svg += `<rect x="${(x(i) - bw / 2).toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${(P.volume.y0 + P.volume.h - y).toFixed(1)}" fill="var(--${up ? "up" : "down"})" opacity=".45"/>`; });
@@ -299,6 +337,25 @@
     svg += `<g class="cross" style="display:none"><line class="vx" y1="0" y2="${H - AX}" stroke="var(--muted)" stroke-width="1"/><line class="hy" x1="${m.l}" x2="${W - m.r}" stroke="var(--muted)" stroke-width="1" stroke-dasharray="3 3"/></g>`;
     svg += `<rect x="${m.l}" y="0" width="${iw}" height="${H - AX}" fill="transparent"/></svg>`;
     host.innerHTML = svg + '<div class="tip" role="status"></div>';
+    host.classList.toggle("drawing", !!o.tool);
+
+    // Outils de dessin : un clic (ligne horizontale) ou deux clics (tendance, Fibonacci)
+    if (o.tool && o.onAdd) {
+      let pending = null;
+      host.querySelector("svg").addEventListener("click", e => {
+        const el = e.currentTarget, box = el.getBoundingClientRect(), k = W / box.width;
+        const px = (e.clientX - box.left) * k, py = (e.clientY - box.top) * k;
+        if (px < m.l || px > m.l + iw || py < P.main.y0 || py > P.main.y0 + P.main.h) return;
+        const i = Math.min(n - 1, Math.max(0, Math.floor((px - m.l) / step))), price = +priceAt(py).toPrecision(6);
+        if (o.tool === "hline") return o.onAdd({ type: "hline", d1: a.dates[i], p1: price });
+        if (!pending) {
+          pending = { d1: a.dates[i], p1: price };
+          el.insertAdjacentHTML("beforeend", `<circle cx="${x(i)}" cy="${py}" r="4" fill="var(--brass-mark)"/>`);
+          return;
+        }
+        o.onAdd({ type: o.tool, ...pending, d2: a.dates[i], p2: price });
+      });
+    }
 
     // Éviter le chevauchement des étiquettes de mois
     let lastX = -Infinity;

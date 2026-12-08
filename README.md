@@ -45,6 +45,14 @@ python -m venv .venv
 pip install -r requirements.txt
 ```
 
+## Application de bureau (Windows)
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\installer-bureau.ps1
+```
+
+Crée l'icône et les raccourcis **Bureau** et **menu Démarrer**. Un double-clic ouvre Bourse Tracker dans sa propre fenêtre (mode application d'Edge : ni barre d'adresse ni onglets), sans console ; fermer la fenêtre arrête le serveur local. Les données (listes, portefeuille, alertes) restent sur le PC, et le journal est dans `%LOCALAPPDATA%\BourseTracker`. Pour retirer les raccourcis : même commande avec `-Desinstaller`. Lancement manuel : `pythonw -m bourse_tracker.desktop`.
+
 ## Application web
 
 ```bash
@@ -65,6 +73,13 @@ L'application s'ouvre dans le navigateur sur http://127.0.0.1:8000 (serveur loca
 - **Portefeuille** : positions (quantité, prix de revient), valeur, plus ou moins-value latente par devise et répartition.
 - **Alertes de cours** : seuil au-dessus ou en dessous, vérifié à chaque actualisation, bandeau quand il est franchi.
 - **Actualisation automatique** chaque minute, raccourci `/` pour chercher, **export CSV** de l'historique (OHLCV).
+- **Outils de dessin** sur le graphique (ligne horizontale, tendance, retracements de Fibonacci), **mode présentation** en plein écran.
+- **Signaux techniques** (croisements MM20/MM50, sorties de Bollinger) marqués sur le graphique.
+- **Backtest** de 3 stratégies contre l'achat-conservation, avec courbe de capital.
+- **Comparaison à un indice** (bêta, corrélation, surperformance) et **saisonnalité** mois par mois sur 5 ans.
+- **Agenda et actualités** (résultats, dividendes, articles) et **fiabilité des sources dans le temps**.
+- **Portefeuille par transactions** (achat, vente, dividende), prix de revient moyen, plus-values réalisées et latentes, **totaux en euros**, courbe de valeur, **risque** (volatilité, Sharpe, diversification), **import CSV** de courtier.
+- **Simulateur d'investissement mensuel**, **listes de suivi multiples**, **partage par lien**, **résumé du jour** téléchargeable, **notifications Windows** pour les alertes, application **installable et consultable hors ligne** (PWA).
 
 Options : `--port 8080`, `--host`, `--no-browser`, `--csv-dir`, `--log-file`, `-v`.
 
@@ -221,6 +236,11 @@ Les tests n'utilisent pas le réseau : les indicateurs et la génération Excel 
 ```
 bourse_tracker/
 ├── app.py            # Application web locale (serveur HTTP + API JSON)
+├── desktop.py        # Application de bureau (fenêtre dédiée)
+├── icon.py           # Icône Windows générée en Python pur
+├── analysis.py       # Signaux, backtest, bêta, risque, saisonnalité
+├── events.py         # Agenda, dividendes, actualités
+├── summary.py        # Résumé quotidien en Markdown
 ├── catalogue.py      # Catalogue des actifs et symbole de chaque source
 ├── config.py         # Chargement des clés API depuis .env
 ├── sources.py        # 8 sources de données au format commun

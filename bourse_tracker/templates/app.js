@@ -20,13 +20,15 @@
   const S = {};                 // état de l'interface (persisté)
   const data = new Map();       // ticker -> actif chargé
   const errors = new Map();     // ticker -> message d'erreur
-  const ui = { hidden: new Set(), detailHidden: new Set(), sort: { key: "perf", dir: -1 }, loading: false };
+  const ui = { hidden: new Set(), detailHidden: new Set(), sort: { key: "perf", dir: -1 }, loading: false,
+               cache: new Map(), tool: null, bt: 0, analysisCur: null, fx: {} };
   let loadSeq = 0;
 
   const inst = id => CFG.instruments.find(i => i.id === id);
   const label = id => inst(id)?.name || id;
   const slotOf = id => S.watch.find(w => w.id === id)?.slot;
-  const save = () => ["watch", "period", "sources", "cross", "compare", "ref", "chart", "alerts", "portfolio", "auto", "heat"].forEach(k => store.set(k, S[k]));
+  const save = () => { if (S.lists) S.lists[S.listIdx].items = S.watch; saveKeys(); };
+  const saveKeys = () => ["lists", "listIdx", "tx", "notify", "watch", "period", "sources", "cross", "compare", "ref", "chart", "alerts", "portfolio", "auto", "heat", "drawings", "bench"].forEach(k => store.set(k, S[k]));
   const periodText = () => PERIODS[S.period][1];
   const srcLabel = name => CFG.sources.find(s => s.name === name)?.label || name;
 
@@ -198,7 +200,7 @@
 
   // ------------------------------------------------------------ Routage
   function route() {
-    const [, view = "", arg = ""] = (location.hash.slice(1) || "/").split("/");
+    const [, view = "", arg = ""] = (location.hash.slice(1).split("?")[0] || "/").split("/");
     return { view: view || "overview", arg: decodeURIComponent(arg) };
   }
 
@@ -207,11 +209,13 @@
     document.querySelectorAll(".tabs a").forEach(a =>
       a.dataset.view === view ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
     renderWatch();
+    if (S.lists) renderLists();
     const host = $("#view");
     if (view === "actif") renderAsset(host, arg);
     else if (view === "comparer") renderCompare(host, arg);
     else if (view === "catalogue") renderCatalogue(host);
     else if (view === "portefeuille") renderPortfolio(host);
+    else if (view === "partage") renderShare(host);
     else renderOverview(host);
   }
 
@@ -249,7 +253,9 @@
       : `${best.a.name} résiste le mieux ${periodText()} (${pct(best.m.perf)})`;
     host.innerHTML = `<h1>${esc(headline)}</h1>
       <p class="lede">${ranked.length > 1 ? `Performance comparée en base 100. ${esc(worst.a.name)} ferme la marche avec ${pct(worst.m.perf)}.` : "Performance en base 100."}</p>
-      <div class="row"><ul class="legend" id="lg" aria-label="Afficher ou masquer un actif"></ul></div>
+      <div class="row"><ul class="legend" id="lg" aria-label="Afficher ou masquer un actif"></ul>
+        <button type="button" class="btn" id="summary-btn">Résumé du jour</button></div>
+      <div class="summary-box" id="summary-box" hidden></div>
       <div class="chart" id="ch"></div>
       <section aria-labelledby="t-heat"><div class="row"><div><h2 id="t-heat">Carte des performances</h2>
         <p class="sub" id="heat-sub"></p></div><div class="ranges" id="heat-mode" role="group" aria-label="Mesure affichée"></div></div>
@@ -270,6 +276,7 @@
       });
     };
     draw();
+    $("#summary-btn").addEventListener("click", showSummary);
     renderHeat(list);
 
     const drawTable = () => {
@@ -334,7 +341,11 @@
         al.triggered = new Date().toISOString(); al.at = last; fired.push(al);
       }
     }
-    if (fired.length) { save(); showAlertBanner(fired); }
+    if (fired.length) {
+      save(); showAlertBanner(fired);
+      if (S.notify && "Notification" in window && Notification.permission === "granted")
+        for (const al of fired) new Notification(`Alerte ${al.ticker}`, { body: `Passé ${al.op === "above" ? "au-dessus de" : "en dessous de"} ${num(al.price)} (dernier cours ${num(al.at)}).`, icon: "/icon.svg" });
+    }
   }
   function showAlertBanner(fired) {
     const el = $("#alert-banner");
@@ -346,7 +357,8 @@
   function renderAlerts(host, a) {
     const mine = S.alerts.filter(al => al.ticker === a.ticker);
     const last = metrics(a.close).last;
-    host.innerHTML = `<p class="sub">Vous êtes prévenu ici dès que le cours franchit le seuil, à chaque actualisation des données.</p>
+    host.innerHTML = `<p class="sub">Vous êtes prévenu dès que le cours franchit le seuil, à chaque actualisation des données.</p>
+      <label class="auto"><input type="checkbox" id="al-notify" ${S.notify ? "checked" : ""}> Notifications Windows</label>
       <form class="alert-form" id="alert-form">
         <label class="field">Prévenir quand le cours passe
           <select id="al-op"><option value="above">au-dessus de</option><option value="below">en dessous de</option></select></label>
@@ -357,6 +369,12 @@
         <span class="${al.triggered ? "badge warn" : "badge"}">${al.triggered ? `Déclenchée à ${num(al.at)}` : "En attente"}</span>
         <button type="button" class="icon-btn" data-del="${al.id}" aria-label="Supprimer l'alerte">×</button></li>`).join("")}</ul>`
         : '<p class="sub">Aucune alerte pour cet actif.</p>'}`;
+    $("#al-notify").addEventListener("change", async e => {
+      if (e.target.checked && "Notification" in window && Notification.permission !== "granted") {
+        e.target.checked = (await Notification.requestPermission()) === "granted";
+      }
+      S.notify = e.target.checked; save();
+    });
     $("#alert-form").addEventListener("submit", e => {
       e.preventDefault();
       const price = parseFloat($("#al-price").value);
@@ -369,66 +387,256 @@
     }));
   }
 
-  // ------------------------------------------------------------ Portefeuille
-  function renderPortfolio(host) {
-    const list = assets();
-    const rows = S.portfolio.map(p => {
-      const a = list.find(x => x.ticker === p.ticker);
-      const last = a ? metrics(a.close).last : null;
-      const value = last == null ? null : last * p.qty, cost = p.cost * p.qty;
-      return { p, a, last, value, cost, pnl: value == null ? null : value - cost, pnlPct: value == null || !cost ? null : (value / cost - 1) * 100,
-               day: a ? dayChange(a.close) : null, cur: a?.currency || inst(p.ticker)?.currency || "" };
-    });
-    const byCur = {};
-    for (const r of rows) if (r.value != null) { const t = (byCur[r.cur] ||= { value: 0, cost: 0 }); t.value += r.value; t.cost += r.cost; }
-    const options = S.watch.map(w => `<option value="${esc(w.id)}">${esc(w.id)} (${esc(label(w.id))})</option>`).join("");
-    host.innerHTML = `<h1>Portefeuille</h1>
-      <p class="lede">Suivez vos positions : valeur actuelle, plus ou moins-value latente et répartition. Les positions restent enregistrées dans ce navigateur.</p>
-      <div class="totals">${Object.keys(byCur).length ? Object.entries(byCur).map(([cur, t]) => {
-        const pnl = t.value - t.cost, pp = t.cost ? pnl / t.cost * 100 : 0;
-        return `<div><dt>Valeur totale${cur ? " en " + esc(cur) : ""}</dt><dd>${num(t.value)}</dd>
-          <dt>Plus ou moins-value</dt><dd class="${pnl >= 0 ? "up" : "down"}">${pnl >= 0 ? "+" : "−"}${num(Math.abs(pnl))} (${pct(pp)})</dd></div>`;
-      }).join("") : ""}</div>
-      ${rows.length ? `<div class="alloc" id="alloc" aria-label="Répartition du portefeuille"></div><ul class="legend" id="alloc-lg"></ul>` : ""}
-      <section aria-labelledby="t-pos"><h2 id="t-pos">Positions</h2>
-        ${rows.length ? `<div class="table-wrap"><table><thead><tr><th scope="col">Actif</th><th scope="col">Quantité</th><th scope="col">Prix de revient</th>
-          <th scope="col">Cours</th><th scope="col">Var. jour</th><th scope="col">Valeur</th><th scope="col">Plus ou moins-value</th><th scope="col"><span class="sr-only">Action</span></th></tr></thead><tbody>
-          ${rows.map(r => `<tr><td><a class="asset" href="#/actif/${encodeURIComponent(r.p.ticker)}"><span class="swatch" style="background:${color(slotOf(r.p.ticker))}"></span>
-            <span><span class="ticker">${esc(r.p.ticker)}</span><span class="nm-small">${esc(label(r.p.ticker))}</span></span></a></td>
-            <td>${n2.format(r.p.qty).replace(/,00$/, "")}</td><td>${num(r.p.cost)}</td><td>${r.last == null ? "indisponible" : num(r.last)}</td>
-            <td class="${r.day == null ? "" : r.day >= 0 ? "up" : "down"}">${r.day == null ? "—" : pct(r.day, n2)}</td>
-            <td>${r.value == null ? "—" : num(r.value) + (r.cur ? " " + esc(r.cur) : "")}</td>
-            <td class="${r.pnl == null ? "" : r.pnl >= 0 ? "up" : "down"}">${r.pnl == null ? "—" : `${r.pnl >= 0 ? "+" : "−"}${num(Math.abs(r.pnl))} (${pct(r.pnlPct)})`}</td>
-            <td><button type="button" class="icon-btn" data-del="${r.p.id}" aria-label="Supprimer la position ${esc(r.p.ticker)}">×</button></td></tr>`).join("")}
-          </tbody></table></div>` : '<p class="sub">Aucune position pour l\'instant.</p>'}</section>
-      <section aria-labelledby="t-add"><h2 id="t-add">Ajouter une position</h2>
-        ${S.watch.length ? `<form class="alert-form" id="pos-form">
-          <label class="field">Actif <select id="pos-t">${options}</select></label>
-          <label class="field">Quantité <input type="number" id="pos-q" step="any" min="0" required></label>
-          <label class="field">Prix de revient unitaire <input type="number" id="pos-c" step="any" min="0" required></label>
-          <button type="submit" class="btn primary">Ajouter la position</button></form>
-          <p class="sub">Seuls les actifs de votre liste de suivi peuvent être ajoutés.</p>` : '<p class="sub">Ajoutez d\'abord un actif à votre liste de suivi.</p>'}</section>`;
-    // Répartition par actif (une barre empilée, mêmes couleurs que partout ailleurs)
-    const valued = rows.filter(r => r.value != null && r.value > 0);
-    if (valued.length && Object.keys(byCur).length === 1) {
-      const total = valued.reduce((s, r) => s + r.value, 0);
-      $("#alloc").innerHTML = valued.map(r => `<span style="flex:${r.value / total};background:${color(slotOf(r.p.ticker))}" title="${esc(r.p.ticker)} : ${pct(r.value / total * 100).replace("+", "")}"></span>`).join("");
-      $("#alloc-lg").innerHTML = valued.map(r => `<li><span class="key" style="background:${color(slotOf(r.p.ticker))}"></span>${esc(r.p.ticker)} ${n1.format(r.value / total * 100)} %</li>`).join("");
-    } else if ($("#alloc")) {
-      $("#alloc").remove();
-      $("#alloc-lg").innerHTML = valued.length ? "<li>Répartition non affichée : les positions sont dans plusieurs devises.</li>" : "";
+  // ------------------------------------------------------------ Portefeuille (transactions)
+  const TX_TYPES = { achat: "Achat", vente: "Vente", dividende: "Dividende" };
+
+  /** Positions issues des transactions : quantité, prix de revient moyen pondéré, plus-values réalisées, dividendes. */
+  function computePositions(txs) {
+    const pos = {};
+    const sorted = [...txs].sort((a, b) => (a.date || "").localeCompare(b.date || ""));
+    for (const t of sorted) {
+      const p = (pos[t.ticker] ||= { ticker: t.ticker, qty: 0, cost: 0, realized: 0, dividends: 0 });
+      if (t.type === "achat") { p.cost += t.qty * t.price; p.qty += t.qty; }
+      else if (t.type === "vente") {
+        const q = Math.min(t.qty, p.qty), pru = p.qty ? p.cost / p.qty : 0;
+        p.realized += (t.price - pru) * q; p.cost -= pru * q; p.qty -= q;
+      } else if (t.type === "dividende") p.dividends += t.qty * t.price;
     }
-    $("#pos-form")?.addEventListener("submit", e => {
+    for (const p of Object.values(pos)) p.pru = p.qty > 1e-12 ? p.cost / p.qty : 0;
+    return pos;
+  }
+
+  async function loadFx(currencies) {
+    const need = [...new Set(currencies.filter(c => c && c !== "EUR" && !(c in ui.fx)))];
+    if (need.length) {
+      try { Object.assign(ui.fx, (await api("/api/fx", { currencies: need.join(",") })).rates); }
+      catch { /* taux indisponibles : valeurs laissées dans leur devise */ }
+    }
+    return ui.fx;
+  }
+  const toEur = (v, cur) => v == null ? null : !cur || cur === "EUR" ? v : ui.fx[cur] ? v / ui.fx[cur] : null;
+  const eur = v => v == null ? "—" : num(v) + " €";
+
+  async function renderPortfolio(host) {
+    const list = assets();
+    const curOf = t => list.find(x => x.ticker === t)?.currency || inst(t)?.currency || "";
+    const pos = Object.values(computePositions(S.tx));
+    await loadFx(pos.map(p => curOf(p.ticker)));
+    if (route().view !== "portefeuille") return;
+    const rows = pos.map(p => {
+      const a = list.find(x => x.ticker === p.ticker), last = a ? metrics(a.close).last : null, cur = curOf(p.ticker);
+      const value = last == null ? null : last * p.qty;
+      return { ...p, a, last, cur, value, latent: value == null ? null : value - p.cost, day: a ? dayChange(a.close) : null,
+               valueEur: toEur(value, cur), costEur: toEur(p.cost, cur), realizedEur: toEur(p.realized + p.dividends, cur) };
+    });
+    const open = rows.filter(r => r.qty > 1e-9);
+    const totV = open.reduce((s, r) => s + (r.valueEur ?? 0), 0), totC = open.reduce((s, r) => s + (r.valueEur == null ? 0 : r.costEur ?? 0), 0);
+    const totR = rows.reduce((s, r) => s + (r.realizedEur ?? 0), 0);
+    const missingFx = open.some(r => r.value != null && r.valueEur == null);
+    const options = S.watch.map(w => `<option value="${esc(w.id)}">${esc(w.id)} (${esc(label(w.id))})</option>`).join("");
+    const today = new Date().toISOString().slice(0, 10);
+    const stat = ([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`;
+    host.innerHTML = `<h1>Portefeuille</h1>
+      <p class="lede">Vos transactions donnent les positions, leur prix de revient moyen et leurs plus-values. Les totaux sont convertis en euros au taux du jour. Tout reste enregistré sur ce PC.</p>
+      ${open.length ? `<dl class="stats">${[["Valeur totale", eur(totV)],
+        ["Plus ou moins-value latente", `<span class="${totV - totC >= 0 ? "up" : "down"}">${eur(totV - totC)} (${pct(totC ? (totV / totC - 1) * 100 : 0)})</span>`],
+        ["Réalisé et dividendes", eur(totR)], ["Positions", String(open.length)]].map(stat).join("")}</dl>
+        ${missingFx ? '<p class="sub">Certains taux de change sont indisponibles : ces positions ne sont pas comptées dans le total.</p>' : ""}
+        <div class="alloc" id="alloc" aria-label="Répartition du portefeuille"></div><ul class="legend" id="alloc-lg"></ul>` : ""}
+      <section aria-labelledby="t-pos"><h2 id="t-pos">Positions</h2>
+        ${open.length ? `<div class="table-wrap"><table><thead><tr><th scope="col">Actif</th><th scope="col">Quantité</th><th scope="col">Prix de revient</th>
+          <th scope="col">Cours</th><th scope="col">Var. jour</th><th scope="col">Valeur</th><th scope="col">Latent</th><th scope="col">Réalisé</th></tr></thead><tbody>
+          ${open.map(r => `<tr><td><a class="asset" href="#/actif/${encodeURIComponent(r.ticker)}"><span class="swatch" style="background:${color(slotOf(r.ticker))}"></span>
+            <span><span class="ticker">${esc(r.ticker)}</span><span class="nm-small">${esc(label(r.ticker))}</span></span></a></td>
+            <td>${n2.format(r.qty).replace(/,00$/, "")}</td><td>${num(r.pru)}</td><td>${r.last == null ? "à ajouter à la liste" : num(r.last)}</td>
+            <td class="${r.day == null ? "" : r.day >= 0 ? "up" : "down"}">${r.day == null ? "—" : pct(r.day, n2)}</td>
+            <td>${r.value == null ? "—" : num(r.value) + " " + esc(r.cur)}</td>
+            <td class="${r.latent == null ? "" : r.latent >= 0 ? "up" : "down"}">${r.latent == null ? "—" : `${num(r.latent)} (${pct(r.cost ? r.latent / r.cost * 100 : 0)})`}</td>
+            <td>${num(r.realized + r.dividends)}</td></tr>`).join("")}</tbody></table></div>` : '<p class="sub">Aucune position ouverte.</p>'}</section>
+      ${open.length ? `<section aria-labelledby="t-curve"><h2 id="t-curve">Valeur dans le temps</h2>
+        <p class="sub">Valeur du portefeuille et capital investi, ${periodText()}, en euros au taux du jour.</p><div class="chart" id="pf-curve"></div></section>
+        <section aria-labelledby="t-risk"><h2 id="t-risk">Risque</h2><div id="pf-risk"><p class="sub">Calcul en cours…</p></div></section>` : ""}
+      <section aria-labelledby="t-tx"><h2 id="t-tx">Transactions</h2>
+        ${S.watch.length ? `<form class="alert-form" id="tx-form">
+          <label class="field">Type <select id="tx-type">${Object.entries(TX_TYPES).map(([k, l]) => `<option value="${k}">${l}</option>`).join("")}</select></label>
+          <label class="field">Actif <select id="tx-t">${options}</select></label>
+          <label class="field">Date <input type="date" id="tx-d" value="${today}" max="${today}"></label>
+          <label class="field" id="tx-q-lab"><span>Quantité</span> <input type="number" id="tx-q" step="any" min="0" required></label>
+          <label class="field" id="tx-p-lab"><span>Prix unitaire</span> <input type="number" id="tx-p" step="any" min="0" required></label>
+          <button type="submit" class="btn primary">Ajouter</button></form>` : '<p class="sub">Ajoutez d\'abord un actif à votre liste de suivi.</p>'}
+        <div class="import"><label class="btn" for="tx-file">Importer un CSV de courtier</label><input type="file" id="tx-file" accept=".csv,text/csv" hidden>
+          <span class="sub" id="tx-msg">Colonnes reconnues : date, symbole, type (achat, vente, dividende), quantité, prix.</span></div>
+        ${S.tx.length ? `<div class="table-wrap"><table><thead><tr><th scope="col">Date</th><th scope="col">Type</th><th scope="col">Actif</th>
+          <th scope="col">Quantité</th><th scope="col">Prix</th><th scope="col">Montant</th><th scope="col"><span class="sr-only">Action</span></th></tr></thead><tbody>
+          ${[...S.tx].sort((a, b) => (b.date || "").localeCompare(a.date || "")).map(t => `<tr><td>${t.date ? fDate.format(new Date(parseDay(t.date))) : "—"}</td>
+            <td>${TX_TYPES[t.type]}</td><td class="ticker">${esc(t.ticker)}</td><td>${n2.format(t.qty).replace(/,00$/, "")}</td><td>${num(t.price)}</td>
+            <td>${num(t.qty * t.price)}</td><td><button type="button" class="icon-btn" data-del="${t.id}" aria-label="Supprimer la transaction">×</button></td></tr>`).join("")}
+          </tbody></table></div>` : ""}</section>
+      <section aria-labelledby="t-dca"><h2 id="t-dca">Simulateur d'investissement mensuel</h2>
+        <p class="sub">Et si vous aviez investi la même somme chaque mois ? Achat le premier jour de cotation de chaque mois, sans frais.</p>
+        ${S.watch.length ? `<form class="alert-form" id="dca-form">
+          <label class="field">Actif <select id="dca-t">${options}</select></label>
+          <label class="field">Montant par mois <input type="number" id="dca-m" value="100" min="1" step="any" required></label>
+          <label class="field">Durée <select id="dca-p"><option value="1y">1 an</option><option value="2y">2 ans</option><option value="5y" selected>5 ans</option><option value="max">Depuis l'origine</option></select></label>
+          <button type="submit" class="btn primary">Simuler</button></form><div id="dca-out"></div>` : ""}</section>`;
+
+    const valued = open.filter(r => r.valueEur > 0);
+    if (valued.length && $("#alloc")) {
+      $("#alloc").innerHTML = valued.map(r => `<span style="flex:${r.valueEur / totV};background:${color(slotOf(r.ticker))}" title="${esc(r.ticker)}"></span>`).join("");
+      $("#alloc-lg").innerHTML = valued.map(r => `<li><span class="key" style="background:${color(slotOf(r.ticker))}"></span>${esc(r.ticker)} ${n1.format(r.valueEur / totV * 100)} %</li>`).join("");
+    }
+    if (open.length && $("#pf-curve")) drawPortfolioCurve(list, pos, curOf);
+    if (valued.length && $("#pf-risk")) {
+      api("/api/risk", { tickers: valued.map(r => r.ticker).join(","), weights: valued.map(r => r.valueEur.toFixed(2)).join(","),
+                         period: S.period, sources: S.sources.join(","), cross: S.cross ? 1 : 0 })
+        .then(r => { if (!$("#pf-risk")) return;
+          $("#pf-risk").innerHTML = `<dl class="stats">${[["Volatilité annualisée", plainPct(r.volatility)], ["Ratio de Sharpe", r.sharpe == null ? "—" : n2.format(r.sharpe)],
+            ["Diversification", r.diversification == null ? "—" : n2.format(r.diversification) + " ×"]].map(stat).join("")}</dl>
+            <p class="sub">Sur ${r.days} séances communes, avec les pondérations actuelles. Sharpe calculé sans taux sans risque. Diversification : volatilité moyenne des positions divisée par celle du portefeuille (au-dessus de 1, les positions se compensent).</p>`; })
+        .catch(e => $("#pf-risk") && ($("#pf-risk").innerHTML = `<p class="sub">Risque indisponible : ${esc(e.message)}</p>`));
+    }
+    const txType = $("#tx-type");
+    txType?.addEventListener("change", () => {
+      const div = txType.value === "dividende";
+      $("#tx-q-lab span").textContent = div ? "Nombre de versements" : "Quantité";
+      $("#tx-p-lab span").textContent = div ? "Montant par versement" : "Prix unitaire";
+      if (div && !$("#tx-q").value) $("#tx-q").value = 1;
+    });
+    $("#tx-form")?.addEventListener("submit", e => {
       e.preventDefault();
-      const qty = parseFloat($("#pos-q").value), cost = parseFloat($("#pos-c").value);
-      if (!(qty > 0) || !(cost >= 0)) return;
-      S.portfolio.push({ id: Date.now().toString(36), ticker: $("#pos-t").value, qty, cost });
+      const qty = parseFloat($("#tx-q").value), price = parseFloat($("#tx-p").value);
+      if (!(qty > 0) || !(price >= 0)) return;
+      S.tx.push({ id: Date.now().toString(36), type: txType.value, ticker: $("#tx-t").value, date: $("#tx-d").value, qty, price });
       save(); renderPortfolio(host);
     });
-    if ($("#pos-t") && route().arg) $("#pos-t").value = route().arg;
-    host.querySelectorAll("[data-del]").forEach(b => b.addEventListener("click", () => {
-      S.portfolio = S.portfolio.filter(p => p.id !== b.dataset.del); save(); renderPortfolio(host);
-    }));
+    host.querySelectorAll("[data-del]").forEach(b => b.addEventListener("click", () => { S.tx = S.tx.filter(t => t.id !== b.dataset.del); save(); renderPortfolio(host); }));
+    $("#tx-file").addEventListener("change", async e => {
+      const file = e.target.files[0]; if (!file) return;
+      const { txs, skipped } = parseBrokerCsv(await file.text());
+      S.tx.push(...txs); save();
+      await renderPortfolio(host);
+      $("#tx-msg").textContent = `${txs.length} transaction(s) importée(s)${skipped ? `, ${skipped} ligne(s) ignorée(s)` : ""}. Ajoutez les actifs à votre liste pour voir leur cours.`;
+    });
+    $("#dca-form")?.addEventListener("submit", e => { e.preventDefault(); simulateDca($("#dca-t").value, parseFloat($("#dca-m").value), $("#dca-p").value); });
+  }
+
+  /** Valeur quotidienne du portefeuille et capital net investi, d'après les transactions et les cours chargés. */
+  function drawPortfolioCurve(list, pos, curOf) {
+    const tickers = new Set(pos.map(p => p.ticker));
+    const dates = [...new Set(list.filter(a => tickers.has(a.ticker)).flatMap(a => a.dates))].sort();
+    const closes = Object.fromEntries(list.map(a => [a.ticker, new Map(a.dates.map((d, k) => [d, a.close[k]]))]));
+    const txs = S.tx.filter(t => t.type !== "dividende" && list.some(a => a.ticker === t.ticker)).sort((a, b) => (a.date || "").localeCompare(b.date || ""));
+    const held = {}, prev = {}, vPts = [], iPts = [];
+    let invested = 0, i = 0;
+    for (const d of dates) {
+      while (i < txs.length && (txs[i].date || "") <= d) {
+        const t = txs[i++], f = toEur(1, curOf(t.ticker)) ?? 0, sign = t.type === "achat" ? 1 : -1;
+        held[t.ticker] = (held[t.ticker] || 0) + sign * t.qty; invested += sign * t.qty * t.price * f;
+      }
+      let v = 0;
+      for (const [tk, q] of Object.entries(held)) {
+        const c = closes[tk]?.get(d); if (c != null) prev[tk] = c;
+        v += q * (prev[tk] ?? 0) * (toEur(1, curOf(tk)) ?? 0);
+      }
+      vPts.push([parseDay(d), v]); iPts.push([parseDay(d), invested]);
+    }
+    lineChart($("#pf-curve"), {
+      series: [{ name: "Valeur", color: "var(--brand)", points: vPts }, { name: "Capital investi", color: "var(--muted)", dash: true, points: iPts }],
+      height: 240, endLabels: true, sortTip: true, label: "Valeur du portefeuille", yFmt: v => n1.format(v / 1000).replace(/,0$/, "") + " k€", tipFmt: eur,
+    });
+  }
+
+  /** Lecture tolérante d'un export CSV de courtier (séparateur , ; ou tabulation, nombres et dates à la française). */
+  function parseBrokerCsv(text) {
+    const lines = text.replace(/^﻿/, "").split(/\r?\n/).filter(l => l.trim());
+    if (lines.length < 2) return { txs: [], skipped: 0 };
+    const sep = [";", "\t", ","].map(c => [c, lines[0].split(c).length]).sort((a, b) => b[1] - a[1])[0][0];
+    const norm = v => v.trim().replace(/^"|"$/g, "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+    const head = lines[0].split(sep).map(norm);
+    const find = keys => head.findIndex(h => keys.some(k => h === k || h.startsWith(k)));
+    const col = { date: find(["date"]), ticker: find(["ticker", "symbole", "symbol", "code", "titre"]),
+                  type: find(["type", "sens", "operation", "nature"]), qty: find(["quantite", "qte", "quantity", "nombre"]),
+                  price: find(["prix", "cours", "price"]) };
+    const toNum = v => parseFloat(String(v ?? "").replace(/\s| /g, "").replace(",", "."));
+    const txs = []; let skipped = 0;
+    for (const line of lines.slice(1)) {
+      const c = line.split(sep).map(v => v.trim().replace(/^"|"$/g, ""));
+      const kind = col.type < 0 ? "achat" : norm(c[col.type] || "");
+      const type = /vente|sell|cession/.test(kind) ? "vente" : /divid/.test(kind) ? "dividende" : /achat|buy|souscr/.test(kind) ? "achat" : null;
+      const ticker = (c[col.ticker] || "").toUpperCase(), qty = toNum(c[col.qty]), price = toNum(c[col.price]);
+      let date = col.date < 0 ? "" : c[col.date] || "";
+      const m = date.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})/);
+      if (m) date = `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+      if (!type || !/^[A-Z0-9.\-^=]{1,20}$/.test(ticker) || !(qty > 0) || !(price >= 0) || (date && !/^\d{4}-\d{2}-\d{2}/.test(date))) { skipped++; continue; }
+      txs.push({ id: (Date.now() + txs.length).toString(36), type, ticker, date: date.slice(0, 10), qty, price });
+    }
+    return { txs, skipped };
+  }
+
+  async function simulateDca(ticker, amount, period) {
+    const out = $("#dca-out");
+    if (!(amount > 0)) return;
+    out.innerHTML = '<p class="sub">Simulation en cours…</p>';
+    try {
+      const res = await api("/api/prices", { tickers: ticker, period, sources: S.sources.join(","), cross: S.cross ? 1 : 0 });
+      const a = res.assets[0]; if (!a) throw new Error(res.errors[ticker] || "données indisponibles");
+      let shares = 0, invested = 0, lastMonth = "";
+      const vPts = [], iPts = [];
+      a.dates.forEach((d, k) => {
+        const c = a.close[k]; if (c == null) return;
+        if (d.slice(0, 7) !== lastMonth) { lastMonth = d.slice(0, 7); shares += amount / c; invested += amount; }
+        vPts.push([parseDay(d), shares * c]); iPts.push([parseDay(d), invested]);
+      });
+      const final = vPts[vPts.length - 1][1], gain = final - invested, cur = a.currency || "";
+      out.innerHTML = `<p class="lede">${Math.round(invested / amount)} versements de ${num(amount)} ${esc(cur)} dans ${esc(a.name)} : ${num(invested)} investis, valeur finale ${num(final)} ${esc(cur)}, soit <span class="${gain >= 0 ? "up" : "down"}">${gain >= 0 ? "+" : "−"}${num(Math.abs(gain))} (${pct(gain / invested * 100)})</span>.</p>
+        <div class="chart" id="dca-ch"></div><p class="sub">Montants dans la devise de cotation (${esc(cur || "inconnue")}). Les performances passées ne préjugent pas des performances futures.</p>`;
+      lineChart($("#dca-ch"), {
+        series: [{ name: "Valeur", color: "var(--brand)", points: vPts }, { name: "Versé", color: "var(--muted)", dash: true, points: iPts }],
+        height: 220, endLabels: true, sortTip: true, label: "Simulation d'investissement mensuel", yFmt: v => n1.format(v / 1000).replace(/,0$/, "") + " k", tipFmt: num,
+      });
+    } catch (e) { out.innerHTML = `<p class="sub">Simulation impossible : ${esc(e.message)}</p>`; }
+  }
+
+  // ------------------------------------------------------------ Partage d'une liste
+  function shareUrl() {
+    const list = S.lists[S.listIdx];
+    return `${location.origin}/#/partage?n=${encodeURIComponent(list.name)}&l=${encodeURIComponent(S.watch.map(w => w.id).join(","))}`;
+  }
+  function renderShare(host) {
+    const qs = new URLSearchParams(location.hash.split("?")[1] || "");
+    const ids = (qs.get("l") || "").split(",").map(x => x.trim().toUpperCase()).filter(x => /^[A-Z0-9.\-^=]{1,20}$/.test(x)).slice(0, CFG.max_tickers);
+    const name = (qs.get("n") || "Liste partagée").slice(0, 40);
+    host.innerHTML = `<h1>Liste partagée : ${esc(name)}</h1>
+      ${ids.length ? `<p class="lede">${ids.length} actif(s) : ${ids.map(id => `${esc(id)} (${esc(label(id))})`).join(", ")}.</p>
+        <p><button type="button" class="btn primary" id="share-import">Ajouter comme nouvelle liste</button></p>` : '<p class="lede">Ce lien ne contient aucun actif valide.</p>'}`;
+    $("#share-import")?.addEventListener("click", () => {
+      S.lists.push({ name, items: ids.map((id, k) => ({ id, slot: k + 1 })) });
+      location.hash = "#/"; switchList(S.lists.length - 1);
+    });
+  }
+
+  // ------------------------------------------------------------ Listes de suivi multiples
+  function renderLists() {
+    $("#list-select").innerHTML = S.lists.map((l, i) => `<option value="${i}" ${i === S.listIdx ? "selected" : ""}>${esc(l.name)} (${l.items.length})</option>`).join("");
+    $("#list-del").disabled = S.lists.length < 2;
+  }
+  function switchList(i) {
+    save(); S.listIdx = i; S.watch = S.lists[i].items; S.compare = []; save();
+    data.clear(); errors.clear(); renderLists(); render(); reload();
+  }
+
+  // ------------------------------------------------------------ Résumé du jour
+  async function showSummary() {
+    const box = $("#summary-box"); box.hidden = false;
+    box.innerHTML = '<p class="sub">Préparation du résumé…</p>';
+    try {
+      const res = await fetch(`/api/summary?${new URLSearchParams(query(S.watch.map(w => w.id)))}`);
+      const md = await res.text(); if (!res.ok) throw new Error(md);
+      const url = URL.createObjectURL(new Blob([md], { type: "text/markdown" }));
+      box.innerHTML = `<div class="row"><h2>Résumé du jour</h2><span><a class="btn" href="${url}" download="resume-${new Date().toISOString().slice(0, 10)}.md">Télécharger (.md)</a>
+        <button type="button" class="btn" id="summary-close">Fermer</button></span></div><pre class="summary">${esc(md)}</pre>`;
+      $("#summary-close").addEventListener("click", () => { box.hidden = true; });
+    } catch (e) { box.innerHTML = `<p class="sub">Résumé indisponible : ${esc(e.message)}</p>`; }
   }
 
   // ------------------------------------------------------------ Fiche actif
@@ -466,15 +674,24 @@
         <span class="lab">Plus bas ${span}<b>${num(yLo)}</b></span>
         <span class="track"><span class="mark" style="left:${pos.toFixed(1)}%"></span></span>
         <span class="lab r">Plus haut ${span}<b>${num(yHi)}</b></span></div>
-      <div class="chart-tools"><div class="ranges" id="ct-mode" role="group" aria-label="Type de graphique"></div>
-        <ul class="toggles" id="ct-show" aria-label="Indicateurs affichés"></ul></div>
-      <div class="chart" id="ch"></div>
+      <div class="chart-wrap" id="chart-wrap">
+        <div class="chart-tools"><div class="ranges" id="ct-mode" role="group" aria-label="Type de graphique"></div>
+          <ul class="toggles" id="ct-show" aria-label="Indicateurs affichés"></ul></div>
+        <div class="chart-tools"><div class="toggles" id="ct-draw" role="group" aria-label="Outils de dessin"></div>
+          <button type="button" class="btn" id="ct-full">Mode présentation</button></div>
+        <div class="chart" id="ch"></div>
+      </div>
+      <section aria-labelledby="t-sig"><h2 id="t-sig">Signaux techniques</h2><div id="sig-box"><p class="sub">Analyse en cours…</p></div></section>
+      <section aria-labelledby="t-bt"><h2 id="t-bt">Backtest de stratégies</h2><div id="bt-box"><p class="sub">Analyse en cours…</p></div></section>
+      <section aria-labelledby="t-bm"><h2 id="t-bm">Face à un indice</h2><div id="bm-box"><p class="sub">Analyse en cours…</p></div></section>
+      <section aria-labelledby="t-sea"><h2 id="t-sea">Saisonnalité sur 5 ans</h2><div id="sea-box"><p class="sub">Chargement de l'historique…</p></div></section>
+      <section aria-labelledby="t-ev"><h2 id="t-ev">Agenda et actualités</h2><div id="ev-box"><p class="sub">Chargement…</p></div></section>
       <section aria-labelledby="t-al"><h2 id="t-al">Alertes de cours</h2><div id="alerts-box"></div></section>
       <section aria-labelledby="t-rel"><h2 id="t-rel">Fiabilité des données</h2><div id="rel"></div></section>`;
     $("#rm").addEventListener("click", () => removeTicker(id));
 
     const TOGGLES = [["mm20", "MM 20", "var(--s1)"], ["mm50", "MM 50", "var(--s2)"], ["bb", "Bollinger", "var(--s7)"],
-      ["volume", "Volume", "var(--muted)"], ["rsi", "RSI", "var(--s7)"], ["macd", "MACD", "var(--s1)"]];
+      ["volume", "Volume", "var(--muted)"], ["rsi", "RSI", "var(--s7)"], ["macd", "MACD", "var(--s1)"], ["signals", "Signaux", "var(--up)"]];
     const draw = () => {
       $("#ct-mode").innerHTML = [["candles", "Chandeliers"], ["line", "Ligne"]].map(([k, l]) =>
         `<button type="button" data-k="${k}" aria-pressed="${S.chart.mode === k}">${l}</button>`).join("");
@@ -486,11 +703,30 @@
         S.chart.show = S.chart.show.includes(k) ? S.chart.show.filter(x => x !== k) : [...S.chart.show, k];
         save(); draw();
       }));
-      priceChart($("#ch"), a, { mode: S.chart.mode, show: new Set(S.chart.show), label: `Cours de ${a.ticker}` });
+      const DRAW = [["hline", "Ligne horizontale"], ["trend", "Tendance"], ["fib", "Fibonacci"]];
+      const mine = S.drawings[a.ticker] || [];
+      $("#ct-draw").innerHTML = DRAW.map(([k, l]) => `<button type="button" data-k="${k}" aria-pressed="${ui.tool === k}">${l}</button>`).join("")
+        + (mine.length ? `<button type="button" data-clear="1">Effacer les tracés (${mine.length})</button>` : "")
+        + (ui.tool ? `<span class="sub draw-hint">${ui.tool === "hline" ? "Cliquez sur le graphique pour placer la ligne." : "Cliquez deux points sur le graphique."}</span>` : "");
+      $("#ct-draw").querySelectorAll("[data-k]").forEach(b => b.addEventListener("click", () => { ui.tool = ui.tool === b.dataset.k ? null : b.dataset.k; draw(); }));
+      $("#ct-draw").querySelector("[data-clear]")?.addEventListener("click", () => { delete S.drawings[a.ticker]; save(); draw(); });
+      const full = document.fullscreenElement === $("#chart-wrap");
+      priceChart($("#ch"), a, {
+        mode: S.chart.mode, show: new Set(S.chart.show), label: `Cours de ${a.ticker}`,
+        signals: ui.analysisCur?.ticker === a.ticker ? ui.analysisCur.signals : null,
+        drawings: mine, tool: ui.tool, mainH: full ? Math.max(320, innerHeight - 330) : 300,
+        onAdd: d => { (S.drawings[a.ticker] ||= []).push(d); ui.tool = null; save(); draw(); },
+      });
     };
+    ui.analysisCur = null;
     draw();
+    $("#ct-full").addEventListener("click", () => {
+      if (document.fullscreenElement) document.exitFullscreen(); else $("#chart-wrap").requestFullscreen?.();
+    });
+    document.onfullscreenchange = () => { if ($("#chart-wrap")) { $("#ct-full").textContent = document.fullscreenElement ? "Quitter la présentation" : "Mode présentation"; draw(); } };
     renderAlerts($("#alerts-box"), a);
     renderReliability($("#rel"), a);
+    loadAssetExtras(a, draw);
   }
 
   function renderReliability(host, a) {
@@ -522,7 +758,109 @@
         ${c.sources.map(s => `<tr><td>${esc(s.source)}</td><td>${num(s.last_close)}</td><td>${fDate.format(new Date(parseDay(s.last_date)))}</td>
           <td>${s.mean_gap == null ? "—" : n2.format(s.mean_gap) + " %"}</td><td>${s.max_gap == null ? "—" : n2.format(s.max_gap) + " %"}</td>
           <td>${s.days}</td></tr>`).join("")}</tbody></table></div>
-      ${c.errors?.length ? `<p class="sub">Sources en échec : ${c.errors.map(esc).join(" ; ")}</p>` : ""}`;
+      ${c.errors?.length ? `<p class="sub">Sources en échec : ${c.errors.map(esc).join(" ; ")}</p>` : ""}
+      ${c.gap_series && c.n_sources > 1 ? `<h3 class="h3">Écart de chaque source avec la médiane, séance par séance</h3><div class="chart" id="gap-ch"></div>` : ""}`;
+    if (c.gap_series && c.n_sources > 1) {
+      const t = c.gap_series.dates.map(parseDay);
+      lineChart($("#gap-ch"), {
+        series: Object.entries(c.gap_series.gaps).map(([src, vals], i) => ({ name: src, color: color(i + 1), points: t.map((tt, k) => [tt, vals[k]]) })),
+        height: 200, baseline: 0, sortTip: true, label: "Écart des sources avec la médiane",
+        yFmt: v => n2.format(v).replace(/,00$/, "") + " %", tipFmt: v => n2.format(v) + " %",
+      });
+    }
+  }
+
+  // ------------------------------------------------------------ Fiche actif : analyses chargées à la demande
+  const BENCHMARKS = [["^FCHI", "CAC 40"], ["^GSPC", "S&P 500"], ["^IXIC", "Nasdaq Composite"], ["^STOXX50E", "Euro Stoxx 50"], ["^N225", "Nikkei 225"]];
+  const still = id => route().view === "actif" && route().arg === id;
+  async function cached(key, fn) {
+    if (!ui.cache.has(key)) ui.cache.set(key, fn().catch(e => { ui.cache.delete(key); throw e; }));
+    return ui.cache.get(key);
+  }
+  function loadAssetExtras(a, redraw) {
+    const id = a.ticker, base = { sources: S.sources.join(","), cross: S.cross ? 1 : 0 };
+    cached(`an|${id}|${S.period}|${base.sources}|${base.cross}|${S.bench}`, () => api("/api/analysis", { ...base, ticker: id, period: S.period, benchmark: S.bench }))
+      .then(res => { if (!still(id)) return; ui.analysisCur = res; redraw(); renderSignals(res); renderBacktest(res); renderBench(res, a); })
+      .catch(e => { if (still(id)) for (const b of ["#sig-box", "#bt-box", "#bm-box"]) $(b).innerHTML = `<p class="sub">Analyse indisponible : ${esc(e.message)}</p>`; });
+    cached(`sea|${id}|${base.sources}|${base.cross}`, () => api("/api/seasonality", { ...base, ticker: id }))
+      .then(res => still(id) && renderSeason(res))
+      .catch(e => still(id) && ($("#sea-box").innerHTML = `<p class="sub">Saisonnalité indisponible : ${esc(e.message)}</p>`));
+    cached(`ev|${id}`, () => api("/api/events", { ticker: id }))
+      .then(res => still(id) && renderEvents(res))
+      .catch(e => still(id) && ($("#ev-box").innerHTML = `<p class="sub">Agenda indisponible : ${esc(e.message)}</p>`));
+  }
+
+  function renderSignals(res) {
+    const recent = [...res.signals].reverse().slice(0, 8);
+    $("#sig-box").innerHTML = `<p class="sub">Croisements des moyennes mobiles 20 / 50 et sorties des bandes de Bollinger, ${periodText()}. Activez « Signaux » sur le graphique pour les voir en place.</p>`
+      + (recent.length ? `<ul class="sig-list">${recent.map(sg => {
+          const up = sg.type === "golden" || sg.type === "bb_up";
+          return `<li><span class="${up ? "up" : "down"}">${up ? "▲" : "▼"}</span><span>${fDate.format(new Date(parseDay(sg.date)))}</span><span>${esc(sg.label)}</span><b>${num(sg.price)}</b></li>`;
+        }).join("")}</ul>` : '<p class="sub">Aucun signal sur la période.</p>');
+  }
+
+  function renderBacktest(res) {
+    const box = $("#bt-box");
+    if (!res.backtests.length) { box.innerHTML = `<p class="sub">${esc(res.backtest_error || "Pas assez d'historique : choisissez une période plus longue.")}</p>`; return; }
+    ui.bt = Math.min(ui.bt || 0, res.backtests.length - 1);
+    const b = res.backtests[ui.bt];
+    const better = b.return > b.buy_hold;
+    box.innerHTML = `<div class="ranges" id="bt-tabs" role="group" aria-label="Stratégie">${res.backtests.map((x, i) =>
+        `<button type="button" data-i="${i}" aria-pressed="${i === ui.bt}">${esc(x.label.split(" :")[0].replace("Croisement des moyennes mobiles 20 / 50 jours", "Croisement MM"))}</button>`).join("")}</div>
+      <p class="lede">${esc(b.label)}. ${periodText().replace(/^./, c => c.toUpperCase())}, la stratégie ${better ? "fait mieux" : "fait moins bien"} que garder l'actif : ${pct(b.return)} contre ${pct(b.buy_hold)}.</p>
+      <dl class="stats">${[["Stratégie", pct(b.return)], ["Achat-conservation", pct(b.buy_hold)], ["Baisse max. stratégie", pct(b.max_drawdown)],
+        ["Baisse max. conservation", pct(b.buy_hold_drawdown)], ["Allers-retours", String(b.trades)],
+        ["Gagnants", b.win_rate == null ? "—" : plainPct(b.win_rate)], ["Temps investi", plainPct(b.exposure)]].map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl>
+      <div class="chart" id="bt-ch"></div>
+      <p class="sub">Simulation sur l'historique, frais de ${n1.format(b.fees)} % par ordre, décision prise à la clôture et appliquée le lendemain. Les performances passées ne préjugent pas des performances futures.</p>`;
+    const t = b.curve.dates.map(parseDay);
+    lineChart($("#bt-ch"), {
+      series: [{ name: "Stratégie", color: "var(--brand)", points: t.map((x, k) => [x, b.curve.strategy[k]]) },
+               { name: "Achat-conservation", color: "var(--muted)", dash: true, points: t.map((x, k) => [x, b.curve.buy_hold[k]]) }],
+      height: 220, baseline: 100, endLabels: true, sortTip: true, label: "Valeur de 100 investis",
+      yFmt: v => n1.format(v).replace(/,0$/, ""), tipFmt: v => pct(v - 100),
+    });
+    box.querySelectorAll("#bt-tabs button").forEach(x => x.addEventListener("click", () => { ui.bt = +x.dataset.i; renderBacktest(res); }));
+  }
+
+  function renderBench(res, a) {
+    const b = res.benchmark;
+    const options = BENCHMARKS.map(([k, l]) => `<option value="${k}" ${k === S.bench ? "selected" : ""}>${l}</option>`).join("");
+    const head = `<label class="field">Indice de référence <select id="bm-sel">${options}</select></label>`;
+    if (!b) { $("#bm-box").innerHTML = head + `<p class="sub">${esc(res.benchmark_error || "Comparaison indisponible pour cet actif.")}</p>`; }
+    else {
+      const beta = b.beta;
+      const reading = beta == null ? "" : beta > 1.2 ? `amplifie les mouvements de l'indice (bêta ${n2.format(beta)})`
+        : beta < 0.8 && beta >= 0 ? `bouge moins que l'indice (bêta ${n2.format(beta)})`
+        : beta < 0 ? `évolue plutôt à l'inverse de l'indice (bêta ${n2.format(beta)})` : `suit l'indice de près (bêta ${n2.format(beta)})`;
+      $("#bm-box").innerHTML = head + `<p class="lede">${esc(a.name)} ${reading} et ${b.outperformance >= 0 ? "le bat" : "fait moins bien"} de ${pct(Math.abs(b.outperformance)).replace("+", "")} ${periodText()}.</p>
+        <dl class="stats">${[["Bêta", n2.format(b.beta)], ["Corrélation", n2.format(b.correlation)], [`Performance ${esc(a.ticker)}`, pct(b.performance)],
+          [`Performance ${esc(b.name)}`, pct(b.benchmark_performance)], ["Écart", pct(b.outperformance)]].map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl>
+        <p class="sub">Calculé sur ${b.days} séances communes. Bêta 1 : l'actif varie comme l'indice ; 2 : deux fois plus fort.</p>`;
+    }
+    $("#bm-sel").addEventListener("change", e => { S.bench = e.target.value; save(); render(); });
+  }
+
+  function renderSeason(res) {
+    if (!res.years.length) { $("#sea-box").innerHTML = '<p class="sub">Pas assez d\'historique.</p>'; return; }
+    const cell = v => v == null ? "<td>—</td>" : `<td style="background:color-mix(in oklab, var(--${v >= 0 ? "up" : "down"}) ${Math.round(Math.min(1, Math.abs(v) / 10) * 55)}%, transparent)">${pct(v)}</td>`;
+    $("#sea-box").innerHTML = `<p class="sub">Performance de chaque mois, par année. La dernière ligne donne la moyenne et la part d'années positives.</p>
+      <div class="table-wrap"><table class="matrix season"><thead><tr><th scope="col">Année</th>${res.months.map(m => `<th scope="col">${m}</th>`).join("")}</tr></thead><tbody>
+      ${[...res.years].reverse().map(y => `<tr><th scope="row">${y}</th>${res.table[y].map(cell).join("")}</tr>`).join("")}
+      <tr class="avg"><th scope="row">Moyenne</th>${res.average.map(a => a.mean == null ? "<td>—</td>" : `<td>${pct(a.mean)}<small>${n1.format(a.positive).replace(/,0$/, "")} % positives</small></td>`).join("")}</tr>
+      </tbody></table></div>`;
+  }
+
+  function renderEvents(res) {
+    const today = new Date().toISOString().slice(0, 10);
+    const cal = res.calendar.map(e => `<li><span class="${e.date >= today ? "badge warn" : "badge"}">${e.date >= today ? "À venir" : "Passé"}</span>
+      <span>${fDate.format(new Date(parseDay(e.date)))}</span><span>${esc(e.label)}</span></li>`).join("");
+    const div = res.dividends.length ? `<p class="sub">Derniers dividendes : ${res.dividends.slice(0, 4).map(d => `${num(d.amount)} le ${fDate.format(new Date(parseDay(d.date)))}`).join(" ; ")}.</p>` : "";
+    const news = res.news.map(n => `<li><span class="sub">${n.date ? fDate.format(new Date(parseDay(n.date))) : ""}${n.publisher ? ", " + esc(n.publisher) : ""}</span>
+      ${n.url ? `<a href="${esc(n.url)}" target="_blank" rel="noopener noreferrer">${esc(n.title)}</a>` : esc(n.title)}</li>`).join("");
+    $("#ev-box").innerHTML = `<div class="ev-cols"><div><h3 class="h3">Agenda</h3>${cal ? `<ul class="ev-list">${cal}</ul>` : '<p class="sub">Aucune date connue pour cet actif.</p>'}${div}</div>
+      <div><h3 class="h3">Actualités</h3>${news ? `<ul class="news">${news}</ul>` : '<p class="sub">Aucune actualité.</p>'}</div></div>
+      <p class="sub">Source : ${esc(res.source)}. Les liens s'ouvrent dans votre navigateur.</p>`;
   }
 
   // ------------------------------------------------------------ Comparaison
@@ -671,7 +1009,10 @@
       return;
     }
     const valid = new Set(CFG.sources.map(s => s.name));
-    S.watch = store.get("watch", null) || CFG.watchlist.map((id, k) => ({ id, slot: k + 1 }));
+    S.lists = store.get("lists", null)
+      || [{ name: "Ma liste", items: store.get("watch", null) || CFG.watchlist.map((id, k) => ({ id, slot: k + 1 })) }];
+    S.listIdx = Math.min(store.get("listIdx", 0), S.lists.length - 1);
+    S.watch = S.lists[S.listIdx].items;
     S.period = PERIODS[store.get("period")] ? store.get("period") : "1y";
     S.sources = (store.get("sources", null) || CFG.default_sources).filter(s => valid.has(s));
     if (!S.sources.length) S.sources = ["yahoo"];
@@ -679,6 +1020,11 @@
     S.compare = store.get("compare", []);
     S.ref = store.get("ref", null);
     S.chart = store.get("chart", null) || { mode: "candles", show: ["mm20", "mm50", "volume"] };
+    S.drawings = store.get("drawings", {});
+    S.notify = store.get("notify", false);
+    // Anciennes positions (quantité + prix de revient) converties en transactions d'achat
+    S.tx = store.get("tx", null) || (store.get("portfolio", []) || []).map(p => ({ id: p.id, type: "achat", ticker: p.ticker, date: "", qty: p.qty, price: p.cost }));
+    S.bench = store.get("bench", "^FCHI");
     S.alerts = store.get("alerts", []);
     S.portfolio = store.get("portfolio", []);
     S.auto = store.get("auto", false);
@@ -693,6 +1039,29 @@
     };
     $("#auto").addEventListener("change", e => setAuto(e.target.checked));
     setAuto(S.auto);
+
+    // Listes de suivi
+    renderLists();
+    $("#list-select").addEventListener("change", e => switchList(+e.target.value));
+    $("#list-new").addEventListener("click", () => {
+      const name = (prompt("Nom de la nouvelle liste :", `Liste ${S.lists.length + 1}`) || "").trim().slice(0, 40);
+      if (name) { S.lists.push({ name, items: [] }); switchList(S.lists.length - 1); }
+    });
+    $("#list-ren").addEventListener("click", () => {
+      const name = (prompt("Nouveau nom de la liste :", S.lists[S.listIdx].name) || "").trim().slice(0, 40);
+      if (name) { S.lists[S.listIdx].name = name; save(); renderLists(); }
+    });
+    $("#list-del").addEventListener("click", () => {
+      if (S.lists.length < 2 || !confirm(`Supprimer la liste « ${S.lists[S.listIdx].name} » ?`)) return;
+      S.lists.splice(S.listIdx, 1); S.listIdx = 0; S.watch = S.lists[0].items; switchList(0);
+    });
+    $("#share").addEventListener("click", async () => {
+      const url = shareUrl();
+      try { await navigator.clipboard.writeText(url); $("#search-msg").textContent = "Lien de partage copié."; }
+      catch { prompt("Copiez ce lien :", url); }
+    });
+    // Application installable (s'ouvre aussi hors ligne avec les derniers cours)
+    if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
 
     // Raccourcis : « / » pour chercher, Échap pour quitter la recherche
     document.addEventListener("keydown", e => {

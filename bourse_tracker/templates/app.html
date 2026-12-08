@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Bourse Tracker</title>
 <meta name="theme-color" content="#0c1714">
+<link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='11' fill='%237cc4a4'/%3E%3Cpath d='M11 14 L25 24 M11 24 L25 24 M11 34 L25 24 M25 24 H37' stroke='%230c1714' stroke-width='3.4' stroke-linecap='round'/%3E%3Ccircle cx='25' cy='24' r='4.5' fill='%23d9a441'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="/static/base.css">
 <style>
@@ -166,6 +167,31 @@
   .totals div { display: grid; grid-template-columns: auto auto; gap: 2px 16px; align-items: baseline; }
   .totals dt { color: var(--muted); font-size: .8125rem; }
   .totals dd { margin: 0; font-size: 1.25rem; font-weight: 600; }
+  /* Lot B : fiche actif */
+  .chart-wrap:fullscreen { background: var(--bg); padding: 24px 32px; overflow: auto; }
+  .chart.drawing svg { cursor: crosshair; }
+  .draw-label { fill: var(--ink-2); }
+  .draw-hint { margin: 0 0 0 6px; align-self: center; }
+  .h3 { font-size: 1rem; font-weight: 600; margin: 18px 0 8px; }
+  .sig-list, .ev-list, .news { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; }
+  .sig-list li { display: grid; grid-template-columns: 18px 150px 1fr auto; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--rule); align-items: center; }
+  .ev-list li { display: grid; grid-template-columns: auto 150px 1fr; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--rule); align-items: center; }
+  .news li { padding: 8px 0; border-bottom: 1px solid var(--rule); display: flex; flex-direction: column; gap: 2px; }
+  .news a { color: var(--ink); text-decoration: none; }
+  .news a:hover { color: var(--brass); text-decoration: underline; }
+  .ev-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 32px; }
+  table.season td { font-size: .8125rem; min-width: 64px; }
+  table.season td small { display: block; color: var(--muted); font-size: .6875rem; }
+  table.season tr.avg th, table.season tr.avg td { border-top: 2px solid var(--rule); }
+  @media (max-width: 900px) { .ev-cols { grid-template-columns: 1fr; } }
+  /* Lot C */
+  .list-bar { display: flex; gap: 4px; align-items: center; margin-bottom: 10px; }
+  .list-bar select { flex: 1; min-width: 0; }
+  .list-bar .icon-btn:disabled { opacity: .35; cursor: default; }
+  .import { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 10px 0 14px; }
+  .summary-box { border: 1px solid var(--rule); border-radius: var(--rayon-m); padding: 4px 18px 14px; margin: 12px 0; background: var(--panel); }
+  .summary-box[hidden] { display: none; }
+  pre.summary { white-space: pre-wrap; font: inherit; font-size: .875rem; color: var(--ink-2); margin: 0; max-height: 420px; overflow: auto; }
   .alloc { display: flex; gap: 2px; height: 14px; border-radius: var(--rayon-s); overflow: hidden; margin: 10px 0 8px; max-width: 900px; }
   .empty-state h1 { margin-top: 0; }
   .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -196,7 +222,11 @@
     </form>
 
     <div>
-      <h2>Liste de suivi <span class="count" id="watch-count"></span></h2>
+      <div class="list-bar"><select id="list-select" aria-label="Liste de suivi active"></select>
+        <button type="button" class="icon-btn" id="list-new" title="Nouvelle liste" aria-label="Nouvelle liste">+</button>
+        <button type="button" class="icon-btn" id="list-ren" title="Renommer la liste" aria-label="Renommer la liste">✎</button>
+        <button type="button" class="icon-btn" id="list-del" title="Supprimer la liste" aria-label="Supprimer la liste">−</button></div>
+      <h2>Actifs suivis <span class="count" id="watch-count"></span></h2>
       <ul class="watch" id="watch"></ul>
     </div>
 
@@ -220,6 +250,7 @@
         <div class="ranges" id="periods" role="group" aria-label="Période"></div>
         <label class="auto"><input type="checkbox" id="auto"> Actualiser chaque minute</label>
         <span class="updated" id="updated" aria-live="polite"></span>
+        <button type="button" class="btn" id="share">Partager</button>
         <a class="btn" id="export-csv" href="#" download>CSV</a>
         <a class="btn" id="export" href="#" download>Exporter en Excel</a>
       </div>
