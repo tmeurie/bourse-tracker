@@ -4,125 +4,20 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Bourse Tracker : tableau de bord</title>
+<style>/*__CSS__*/</style>
 <style>
-  :root {
-    color-scheme: light;
-    --bg: #f7f8fa;
-    --ink: #15233f;
-    --ink-2: #4a5672;
-    --muted: #6f7a91;
-    --rule: #dde2ea;
-    --grid: #e9edf2;
-    --row-hover: #eef2f8;
-    --row-active: #e3eaf6;
-    --up: #1a7f4b;
-    --down: #c43c3b;
-    --focus: #2a78d6;
-    --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100;
-    --s5: #e87ba4; --s6: #008300; --s7: #6250d6; --s8: #e34948;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      color-scheme: dark;
-      --bg: #12161d;
-      --ink: #e8ecf3;
-      --ink-2: #b6bdcc;
-      --muted: #8b93a5;
-      --rule: #2b323e;
-      --grid: #222833;
-      --row-hover: #1b212b;
-      --row-active: #222b3a;
-      --up: #3fb57a;
-      --down: #e66767;
-      --focus: #5b9cec;
-      --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500;
-      --s5: #d55181; --s6: #0ca30c; --s7: #9085e9; --s8: #e66767;
-    }
-  }
-
-  * { box-sizing: border-box; }
-  body {
-    margin: 0;
-    background: var(--bg);
-    color: var(--ink);
-    font-family: "Aptos", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
-    font-size: 15px;
-    line-height: 1.5;
-    font-variant-numeric: tabular-nums;
-  }
   main { max-width: 1120px; margin: 0 auto; padding: 28px 24px 48px; }
-  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 3px; }
-
   .masthead { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; flex-wrap: wrap;
     padding-bottom: 14px; border-bottom: 1px solid var(--rule); }
   .brand { font-weight: 650; font-size: 1rem; letter-spacing: .01em; }
   .meta { color: var(--muted); font-size: .875rem; }
-
   .hero { margin: 36px 0 8px; }
   .hero h1 { font-size: clamp(1.6rem, 3.4vw, 2.4rem); line-height: 1.15; font-weight: 600; margin: 0; max-width: 24ch; }
   .hero p { margin: 10px 0 0; color: var(--ink-2); max-width: 62ch; }
-
   .toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin: 24px 0 8px; }
-  .ranges { display: inline-flex; border: 1px solid var(--rule); border-radius: 8px; padding: 2px; }
-  .ranges button { font: inherit; font-size: .875rem; color: var(--ink-2); background: none; border: 0;
-    padding: 5px 12px; border-radius: 6px; cursor: pointer; }
-  .ranges button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
-  .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; list-style: none; margin: 0; padding: 0; }
-  .legend button { font: inherit; font-size: .875rem; color: var(--ink); background: none; border: 0; padding: 2px 0;
-    display: inline-flex; align-items: center; gap: 7px; cursor: pointer; }
-  .legend button[aria-pressed="false"] { color: var(--muted); text-decoration: line-through; }
-  .legend button[aria-pressed="false"] .key { opacity: .3; }
-  .key { width: 14px; height: 3px; border-radius: 2px; display: inline-block; flex: none; }
-  .key.dash { background-image: linear-gradient(90deg, currentColor 60%, transparent 0) !important;
-    background-size: 5px 3px; }
-
-  .chart { position: relative; width: 100%; }
-  .chart svg { display: block; width: 100%; overflow: visible; }
-  .chart svg:focus { outline: none; }
-  .chart svg:focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; }
-  .axis { fill: var(--muted); font-size: 12px; }
-  .endlabel { fill: var(--ink-2); font-size: 12px; font-weight: 600; }
-  .tip { position: absolute; pointer-events: none; background: var(--bg); color: var(--ink);
-    border: 1px solid var(--rule); border-radius: 8px; padding: 8px 10px; font-size: .8125rem;
-    box-shadow: 0 4px 16px rgba(10, 20, 40, .12); min-width: 170px; display: none; z-index: 2; }
-  .tip .d { color: var(--muted); margin-bottom: 4px; }
-  .tip .r { display: flex; align-items: center; gap: 8px; }
-  .tip .r span:nth-child(2) { flex: 1; }
-  .tip .r b { font-weight: 600; }
-  .empty { color: var(--muted); padding: 40px 0; }
-
   section { margin-top: 48px; }
-  h2 { font-size: 1.25rem; font-weight: 600; margin: 0 0 4px; }
-  .sub { color: var(--muted); font-size: .875rem; margin: 0 0 14px; }
-
-  .table-wrap { overflow-x: auto; }
-  table { width: 100%; border-collapse: collapse; font-size: .9375rem; }
-  th, td { padding: 10px 12px; text-align: right; border-bottom: 1px solid var(--rule); white-space: nowrap; }
-  th:first-child, td:first-child { text-align: left; }
-  th { font-weight: 500; color: var(--muted); font-size: .8125rem; }
-  th button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
-  th[aria-sort] button { color: var(--ink); }
-  tbody tr { cursor: pointer; }
-  tbody tr:hover { background: var(--row-hover); }
-  tbody tr[aria-current="true"] { background: var(--row-active); }
-  .asset { font: inherit; color: var(--ink); font-weight: 600; background: none; border: 0; padding: 0; cursor: pointer;
-    display: inline-flex; align-items: center; gap: 9px; }
-  .swatch { width: 10px; height: 10px; border-radius: 3px; flex: none; }
-  .perf { display: inline-flex; align-items: center; justify-content: flex-end; gap: 10px; }
-  .bar { width: 72px; height: 8px; position: relative; }
-  .bar::before { content: ""; position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: var(--rule); }
-  .bar i { position: absolute; top: 0; bottom: 0; border-radius: 2px; }
-  .up { color: var(--up); }
-  .down { color: var(--down); }
-  .trend { display: inline-flex; gap: 5px; align-items: center; }
-
-  .stats { display: flex; flex-wrap: wrap; gap: 8px 36px; margin: 0 0 12px; }
-  .stats div { display: flex; flex-direction: column; }
-  .stats dt { color: var(--muted); font-size: .8125rem; }
-  .stats dd { margin: 0; font-size: 1.125rem; font-weight: 600; }
-
   footer { margin-top: 56px; padding-top: 14px; border-top: 1px solid var(--rule); color: var(--muted); font-size: .8125rem; }
-  @media (max-width: 640px) { main { padding: 20px 16px 40px; } .bar { display: none; } }
+  @media (max-width: 640px) { main { padding: 20px 16px 40px; } }
 </style>
 </head>
 <body>
@@ -145,7 +40,7 @@
 
   <section aria-labelledby="t-table">
     <h2 id="t-table">Indicateurs par actif</h2>
-    <p class="sub" id="table-sub">Cliquez sur une ligne pour voir le détail de l'actif. Cliquez sur un en-tête pour trier.</p>
+    <p class="sub" id="table-sub"></p>
     <div class="table-wrap"><table id="table"></table></div>
   </section>
 
@@ -161,10 +56,11 @@
 </main>
 
 <script id="data" type="application/json">/*__DATA__*/</script>
+<script>/*__CHARTS__*/</script>
 <script>
 (() => {
+  const { DAY, n1, n2, fDate, pct, plainPct, num, esc, parseDay, color, metrics, lineChart, legend, trendCell, perfCell } = BT;
   const D = JSON.parse(document.getElementById("data").textContent);
-  const DAY = 864e5;
   const RANGES = [
     { id: "1m", label: "1 M", days: 31, text: "sur 1 mois" },
     { id: "3m", label: "3 M", days: 92, text: "sur 3 mois" },
@@ -172,28 +68,12 @@
     { id: "1y", label: "1 an", days: 366, text: "sur 1 an" },
     { id: "all", label: "Tout", days: Infinity, text: "sur toute la période" },
   ];
-  const n2 = new Intl.NumberFormat("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const n1 = new Intl.NumberFormat("fr-FR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-  const fDate = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
-  const fDay = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", timeZone: "UTC" });
-  const fMonth = new Intl.DateTimeFormat("fr-FR", { month: "short", timeZone: "UTC" });
-  const fMonthY = new Intl.DateTimeFormat("fr-FR", { month: "short", year: "numeric", timeZone: "UTC" });
-  const sign = v => (v > 0 ? "+" : v < 0 ? "−" : "");
-  const pct = (v, f = n1) => v == null || !isFinite(v) ? "—" : sign(v) + f.format(Math.abs(v)) + " %";
-  const plainPct = v => v == null || !isFinite(v) ? "—" : n1.format(v) + " %";
-  const num = v => v == null ? "—" : n2.format(v);
   const PERIOD_TEXT = { "1mo": "sur 1 mois", "3mo": "sur 3 mois", "6mo": "sur 6 mois", "1y": "sur 1 an",
                         "2y": "sur 2 ans", "5y": "sur 5 ans", "max": "depuis l'introduction" };
   const rangeText = r => r.id === "all" ? (PERIOD_TEXT[D.period] || r.text) : r.text;
-  const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-  const parseDay = d => Date.parse(d + "T00:00:00Z");
 
   // Couleur fixée par actif (ordre de la palette, jamais recyclée)
-  const assets = D.tickers.map((a, i) => ({
-    ...a,
-    t: a.dates.map(parseDay),
-    color: i < 8 ? `var(--s${i + 1})` : "var(--muted)",
-  }));
+  const assets = D.tickers.map((a, i) => ({ ...a, t: a.dates.map(parseDay), color: color(i + 1) }));
   const lastT = Math.max(...assets.map(a => a.t[a.t.length - 1]));
   const firstT = Math.min(...assets.map(a => a.t[0]));
   const span = (lastT - firstT) / DAY;
@@ -202,207 +82,28 @@
   const state = { range: "all", hidden: new Set(), selected: assets[0].ticker, sort: { key: "perf", dir: -1 },
                   detailHidden: new Set() };
 
-  const rangeStart = () => {
-    const r = RANGES.find(x => x.id === state.range);
-    return r.days === Infinity ? -Infinity : lastT - r.days * DAY;
-  };
   const sliceIdx = a => {
-    const s = rangeStart();
+    const r = RANGES.find(x => x.id === state.range);
+    const s = r.days === Infinity ? -Infinity : lastT - r.days * DAY;
     let i = 0;
     while (i < a.t.length && a.t[i] < s) i++;
     return i;
   };
+  const assetMetrics = a => metrics(a.close.slice(sliceIdx(a)));
 
-  function metrics(a) {
-    const i0 = sliceIdx(a);
-    const c = a.close.slice(i0).filter(v => v != null);
-    if (c.length < 2) return { last: c[0] ?? null, perf: null, vol: null, dd: null, hi: null, lo: null };
-    const rets = [];
-    for (let i = 1; i < c.length; i++) rets.push(c[i] / c[i - 1] - 1);
-    const mean = rets.reduce((s, v) => s + v, 0) / rets.length;
-    const variance = rets.reduce((s, v) => s + (v - mean) ** 2, 0) / Math.max(1, rets.length - 1);
-    let peak = -Infinity, dd = 0;
-    for (const v of c) { peak = Math.max(peak, v); dd = Math.min(dd, v / peak - 1); }
-    return {
-      last: c[c.length - 1],
-      perf: (c[c.length - 1] / c[0] - 1) * 100,
-      vol: Math.sqrt(variance) * Math.sqrt(252) * 100,
-      dd: dd * 100,
-      hi: Math.max(...c),
-      lo: Math.min(...c),
-    };
-  }
-
-  // ---------- Graphique en lignes générique (SVG) ----------
-  function niceTicks(min, max, count = 5) {
-    if (min === max) { min -= 1; max += 1; }
-    const raw = (max - min) / count;
-    const mag = 10 ** Math.floor(Math.log10(raw));
-    const r = raw / mag;
-    const step = (r >= 7.5 ? 10 : r >= 3.5 ? 5 : r >= 1.5 ? 2 : 1) * mag;
-    const out = [];
-    for (let v = Math.floor(min / step) * step; v <= Math.ceil(max / step) * step + step / 2; v += step) {
-      out.push(+v.toFixed(10));
-    }
-    return out;
-  }
-
-  function timeTicks(t0, t1, width) {
-    const max = Math.max(2, Math.floor(width / 84));
-    const months = [];
-    const d = new Date(t0);
-    let y = d.getUTCFullYear(), m = d.getUTCMonth() + 1;
-    for (;;) {
-      if (m > 11) { m = 0; y++; }
-      const t = Date.UTC(y, m, 1);
-      if (t > t1) break;
-      months.push(t);
-      m++;
-    }
-    if (months.length >= 2) {
-      const step = Math.ceil(months.length / max);
-      return months.filter((_, i) => i % step === 0).map(t => {
-        const dt = new Date(t);
-        return [t, dt.getUTCMonth() === 0 ? fMonthY.format(dt) : fMonth.format(dt)];
-      });
-    }
-    const n = Math.min(max, 5), out = [];
-    for (let i = 0; i < n; i++) { const t = t0 + (t1 - t0) * (i + 0.5) / n; out.push([t, fDay.format(new Date(t))]); }
-    return out;
-  }
-
-  function nearest(points, t) {
-    let lo = 0, hi = points.length - 1;
-    if (hi < 0) return -1;
-    while (lo < hi) { const mid = (lo + hi) >> 1; if (points[mid][0] < t) lo = mid + 1; else hi = mid; }
-    if (lo > 0 && Math.abs(points[lo - 1][0] - t) < Math.abs(points[lo][0] - t)) lo--;
-    return lo;
-  }
-
-  function lineChart(host, o) {
-    const series = o.series.filter(s => s.points.some(p => p[1] != null));
-    const vals = series.flatMap(s => s.points.filter(p => p[1] != null));
-    if (!vals.length) { host.innerHTML = '<p class="empty">Aucune donnée sur cette période. Choisissez une période plus longue.</p>'; return; }
-
-    const W = Math.max(300, host.clientWidth), H = o.height;
-    const m = { t: 12, r: o.endLabels ? 78 : 12, b: 30, l: 56 };
-    const iw = W - m.l - m.r, ih = H - m.t - m.b;
-    const t0 = Math.min(...vals.map(p => p[0])), t1 = Math.max(...vals.map(p => p[0]));
-    let vmin = Math.min(...vals.map(p => p[1])), vmax = Math.max(...vals.map(p => p[1]));
-    if (o.baseline != null) { vmin = Math.min(vmin, o.baseline); vmax = Math.max(vmax, o.baseline); }
-    const yt = niceTicks(vmin, vmax);
-    const y0 = yt[0], y1 = yt[yt.length - 1];
-    const x = t => m.l + (t1 === t0 ? iw / 2 : (t - t0) / (t1 - t0) * iw);
-    const y = v => m.t + ih - (v - y0) / (y1 - y0) * ih;
-
-    let svg = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" tabindex="0" role="img" aria-label="${esc(o.label)}">`;
-    for (const v of yt) {
-      const isBase = o.baseline != null && Math.abs(v - o.baseline) < 1e-9;
-      svg += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(${isBase ? "--muted" : "--grid"})" stroke-width="1"${isBase ? ' stroke-dasharray="3 3"' : ""}/>`;
-      svg += `<text class="axis" x="${m.l - 8}" y="${y(v) + 4}" text-anchor="end">${o.yFmt(v)}</text>`;
-    }
-    for (const [t, lab] of timeTicks(t0, t1, iw)) {
-      svg += `<text class="axis" x="${x(t)}" y="${H - 8}" text-anchor="middle">${lab}</text>`;
-    }
-    for (const s of series) {
-      let d = "", pen = false;
-      for (const [t, v] of s.points) {
-        if (v == null) { pen = false; continue; }
-        d += `${pen ? "L" : "M"}${x(t).toFixed(1)},${y(v).toFixed(1)}`;
-        pen = true;
-      }
-      svg += `<path d="${d}" fill="none" style="stroke:${s.color}" stroke-width="${s.width || 2}" stroke-linejoin="round" stroke-linecap="round"${s.dash ? ' stroke-dasharray="5 4"' : ""}/>`;
-    }
-    if (o.endLabels) {
-      const ends = series.map(s => {
-        const p = [...s.points].reverse().find(q => q[1] != null);
-        return { s, x: x(p[0]), y: y(p[1]) };
-      }).sort((a, b) => a.y - b.y);
-      for (let i = 1; i < ends.length; i++) ends[i].y = Math.max(ends[i].y, ends[i - 1].y + 15);
-      for (const e of ends) {
-        svg += `<text class="endlabel" x="${e.x + 8}" y="${e.y + 4}">${esc(e.s.name)}</text>`;
-      }
-    }
-    svg += `<g class="cross" style="display:none"><line y1="${m.t}" y2="${m.t + ih}" stroke="var(--muted)" stroke-width="1"/>`;
-    series.forEach((s, i) => { svg += `<circle data-i="${i}" r="4.5" style="fill:${s.color}" stroke="var(--bg)" stroke-width="2"/>`; });
-    svg += `</g><rect x="${m.l}" y="${m.t}" width="${iw}" height="${ih}" fill="transparent"/></svg>`;
-    host.innerHTML = svg + '<div class="tip" role="status"></div>';
-
-    const el = host.querySelector("svg"), cross = el.querySelector(".cross"), vline = cross.querySelector("line");
-    const dots = [...cross.querySelectorAll("circle")], tip = host.querySelector(".tip");
-    const axis = series[0].points;
-    let idx = -1;
-
-    function show(t) {
-      vline.setAttribute("x1", x(t)); vline.setAttribute("x2", x(t));
-      const rows = [];
-      series.forEach((s, i) => {
-        const p = s.points[nearest(s.points, t)];
-        if (!p || p[1] == null || Math.abs(p[0] - t) > 4 * DAY) { dots[i].style.display = "none"; return; }
-        dots[i].style.display = "";
-        dots[i].setAttribute("cx", x(p[0])); dots[i].setAttribute("cy", y(p[1]));
-        rows.push({ s, v: p[1] });
-      });
-      if (o.sortTip) rows.sort((a, b) => b.v - a.v);
-      cross.style.display = "";
-      tip.innerHTML = `<div class="d">${fDate.format(new Date(t))}</div>` + rows.map(r =>
-        `<div class="r"><span class="key" style="background:${r.s.color}"></span><span>${esc(r.s.name)}</span><b>${o.tipFmt(r.v)}</b></div>`
-      ).join("");
-      tip.style.display = "block";
-      const left = x(t) + 14 + tip.offsetWidth > W ? x(t) - 14 - tip.offsetWidth : x(t) + 14;
-      tip.style.left = left + "px";
-      tip.style.top = m.t + "px";
-    }
-    function hide() { cross.style.display = "none"; tip.style.display = "none"; }
-
-    el.addEventListener("pointermove", e => {
-      const box = el.getBoundingClientRect();
-      const px = (e.clientX - box.left) * (W / box.width);
-      if (px < m.l || px > m.l + iw) return hide();
-      const t = t0 + (px - m.l) / iw * (t1 - t0);
-      idx = nearest(axis, t);
-      show(axis[idx][0]);
-    });
-    el.addEventListener("pointerleave", hide);
-    el.addEventListener("blur", hide);
-    el.addEventListener("keydown", e => {
-      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-      e.preventDefault();
-      if (idx < 0) idx = axis.length - 1;
-      else idx = Math.min(axis.length - 1, Math.max(0, idx + (e.key === "ArrowRight" ? 1 : -1)));
-      show(axis[idx][0]);
-    });
-  }
-
-  function legend(host, items, hiddenSet, onToggle) {
-    host.innerHTML = items.map(it =>
-      `<li><button type="button" data-k="${esc(it.key)}" aria-pressed="${!hiddenSet.has(it.key)}">` +
-      `<span class="key${it.dash ? " dash" : ""}" style="${it.dash ? "color" : "background"}:${it.color}"></span>${esc(it.name)}</button></li>`
-    ).join("");
-    host.querySelectorAll("button").forEach(b => b.addEventListener("click", () => {
-      const k = b.dataset.k;
-      if (hiddenSet.has(k)) hiddenSet.delete(k);
-      else if (items.length - hiddenSet.size > 1) hiddenSet.add(k);  // garde au moins une courbe
-      onToggle();
-    }));
-  }
-
-  // ---------- Rendu des sections ----------
   function renderHeader() {
     const generated = fDate.format(new Date(parseDay(D.generated)));
     document.getElementById("meta").textContent = `Rapport du ${generated}, ${assets.length} actifs`;
     const used = [...new Set(assets.map(a => a.source || "Yahoo Finance"))];
-    document.getElementById("sources").textContent =
-      `Source${used.length > 1 ? "s" : ""} des données : ${used.join(", ")}.`;
+    document.getElementById("sources").textContent = `Source${used.length > 1 ? "s" : ""} des données : ${used.join(", ")}.`;
     const r = RANGES.find(x => x.id === state.range);
-    const ranked = assets.map(a => ({ a, m: metrics(a) })).filter(x => x.m.perf != null).sort((p, q) => q.m.perf - p.m.perf);
+    const ranked = assets.map(a => ({ a, m: assetMetrics(a) })).filter(x => x.m.perf != null).sort((p, q) => q.m.perf - p.m.perf);
     const h = document.getElementById("headline");
     if (!ranked.length) { h.textContent = "Pas assez de données sur cette période"; return; }
-    const best = ranked[0];
+    const best = ranked[0], worst = ranked[ranked.length - 1];
     h.textContent = best.m.perf >= 0
       ? `${best.a.ticker} mène ${rangeText(r)} avec ${pct(best.m.perf)}`
       : `${best.a.ticker} résiste le mieux ${rangeText(r)} (${pct(best.m.perf)})`;
-    const worst = ranked[ranked.length - 1];
     document.getElementById("lede").textContent = ranked.length > 1
       ? `Performance comparée des actifs, ramenée à une base 100 au début de la période. ${worst.a.ticker} ferme la marche avec ${pct(worst.m.perf)}.`
       : "Performance de l'actif, ramenée à une base 100 au début de la période.";
@@ -443,7 +144,7 @@
     const r = RANGES.find(x => x.id === state.range);
     document.getElementById("table-sub").textContent =
       `Indicateurs calculés ${rangeText(r)}. Cliquez sur une ligne pour voir le détail, sur un en-tête pour trier.`;
-    const rows = assets.map(a => ({ a, ...metrics(a), ticker: a.ticker, trend: a.trend }));
+    const rows = assets.map(a => ({ a, ...assetMetrics(a), ticker: a.ticker, trend: a.trend }));
     const { key, dir } = state.sort;
     rows.sort((p, q) => {
       const u = p[key], v = q[key];
@@ -451,17 +152,7 @@
       if (v == null) return -1;
       return (typeof u === "string" ? u.localeCompare(v) : u - v) * dir;
     });
-    const maxAbs = Math.max(1, ...rows.map(x => Math.abs(x.perf ?? 0)));
-    const trendCell = t => t === "HAUSSIER" ? '<span class="trend up">▲ Haussière</span>'
-      : t === "BAISSIER" ? '<span class="trend down">▼ Baissière</span>' : '<span class="trend">— N/D</span>';
-    const perfCell = v => {
-      if (v == null) return "—";
-      const w = Math.abs(v) / maxAbs * 50;
-      const cls = v >= 0 ? "up" : "down";
-      const pos = v >= 0 ? `left:50%;width:${w}%` : `right:50%;width:${w}%`;
-      return `<span class="perf"><span class="bar" aria-hidden="true"><i style="${pos};background:var(--${cls})"></i></span>` +
-             `<span class="${cls}">${v >= 0 ? "▲" : "▼"}</span> ${pct(v)}</span>`;
-    };
+    const maxAbs = Math.max(...rows.map(x => Math.abs(x.perf ?? 0)));
     const table = document.getElementById("table");
     table.innerHTML =
       "<thead><tr>" + COLS.map(c => {
@@ -469,9 +160,9 @@
         const arrow = c.key === key ? (dir > 0 ? " ↑" : " ↓") : "";
         return `<th scope="col"${sorted}><button type="button" data-k="${c.key}">${c.label}${arrow}</button></th>`;
       }).join("") + "</tr></thead><tbody>" +
-      rows.map(x => `<tr data-t="${esc(x.ticker)}" aria-current="${x.ticker === state.selected}">` +
+      rows.map(x => `<tr class="clickable" data-t="${esc(x.ticker)}" aria-current="${x.ticker === state.selected}">` +
         `<td><button type="button" class="asset"><span class="swatch" style="background:${x.a.color}"></span>${esc(x.ticker)}</button></td>` +
-        `<td>${num(x.last)}</td><td>${perfCell(x.perf)}</td><td>${plainPct(x.vol)}</td><td>${pct(x.dd)}</td><td>${trendCell(x.trend)}</td></tr>`
+        `<td>${num(x.last)}</td><td>${perfCell(x.perf, maxAbs)}</td><td>${plainPct(x.vol)}</td><td>${pct(x.dd)}</td><td>${trendCell(x.trend)}</td></tr>`
       ).join("") + "</tbody>";
     table.querySelectorAll("th button").forEach(b => b.addEventListener("click", () => {
       const k = b.dataset.k;
@@ -486,7 +177,7 @@
 
   function renderDetail() {
     const a = assets.find(x => x.ticker === state.selected);
-    const m = metrics(a);
+    const m = assetMetrics(a);
     document.getElementById("t-detail").textContent = `Détail de ${a.ticker}`;
     document.getElementById("stats").innerHTML = [
       ["Dernier cours", num(m.last)], ["Plus haut", num(m.hi)], ["Plus bas", num(m.lo)], ["Performance", pct(m.perf)],

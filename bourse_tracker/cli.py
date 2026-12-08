@@ -20,7 +20,7 @@ AUTO_HTML = "auto"
 def _source_list(value: str) -> list[str]:
     """Valide une liste de sources du type "yahoo,coinbase"."""
     names = [n.strip().lower() for n in value.split(",") if n.strip()]
-    unknown = [n for n in names if n not in SOURCES]
+    unknown = [n for n in names if n not in SOURCES and n != "all"]
     if not names or unknown:
         raise argparse.ArgumentTypeError(
             f"source inconnue : {', '.join(unknown) or value!r} (choix : {', '.join(SOURCES)})"
@@ -45,7 +45,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "-s", "--source", default="yahoo", type=_source_list, metavar="SOURCES",
         help="Sources de données par ordre de priorité, séparées par des virgules "
-             f"({', '.join(SOURCES)} ; défaut : yahoo). Une source en échec passe la main à la suivante.",
+             f"({', '.join(SOURCES)}, ou all ; défaut : yahoo). Une source en échec passe la main à la suivante.",
+    )
+    parser.add_argument(
+        "-x", "--cross-check", action="store_true",
+        help="Croise toutes les sources qui couvrent chaque actif : cours médian et rapport d'écarts",
     )
     parser.add_argument(
         "--csv-dir", default="data", metavar="DOSSIER",
@@ -97,7 +101,7 @@ def main(argv: list[str] | None = None) -> int:
     setup_logging(args.verbose, args.log_file)
 
     tickers = [t.upper() for t in args.tickers]
-    prices = fetch_many(tickers, args.period, get_sources(args.source, args.csv_dir))
+    prices = fetch_many(tickers, args.period, get_sources(args.source, args.csv_dir), cross_check=args.cross_check)
     if not prices:
         logging.error("Aucun ticker n'a pu être récupéré.")
         return 1

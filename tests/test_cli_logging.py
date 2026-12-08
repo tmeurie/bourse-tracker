@@ -40,7 +40,7 @@ def test_setup_logging_ecrit_dans_le_fichier(tmp_path):
 
 
 def test_main_journalise_une_erreur(tmp_path, monkeypatch):
-    monkeypatch.setattr(cli, "fetch_many", lambda tickers, period, sources=None: {})
+    monkeypatch.setattr(cli, "fetch_many", lambda *args, **kwargs: {})
     log_file = tmp_path / "bourse.log"
 
     code = cli.main(["INCONNU", "--log-file", str(log_file)])

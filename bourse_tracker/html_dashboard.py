@@ -1,7 +1,8 @@
 """Tableau de bord HTML interactif : un fichier autonome, sans dépendance supplémentaire.
 
 Les données sont intégrées en JSON dans le gabarit ``templates/dashboard.html`` ;
-les graphiques (SVG), filtres et tris sont gérés par du JavaScript natif.
+les styles et la bibliothèque de graphiques (partagés avec l'application web)
+y sont copiés pour que le fichier s'ouvre sans serveur ni connexion.
 """
 
 from __future__ import annotations
@@ -13,9 +14,11 @@ from pathlib import Path
 
 import pandas as pd
 
+from . import catalogue
 from .indicators import add_indicators, trend_signal
 
-TEMPLATE = Path(__file__).parent / "templates" / "dashboard.html"
+TEMPLATES = Path(__file__).parent / "templates"
+TEMPLATE = TEMPLATES / "dashboard.html"
 PLACEHOLDER = "/*__DATA__*/"
 
 
@@ -30,21 +33,38 @@ def _clean(values) -> list:
     return out
 
 
+def asset_data(ticker: str, raw: pd.DataFrame) -> dict:
+    """Données d'un actif pour l'affichage : cours, moyennes mobiles, tendance, source."""
+    df = add_indicators(raw)
+    instrument = catalogue.get(ticker)
+    return {
+        "ticker": ticker,
+        "name": instrument.name if instrument else ticker,
+        "category": instrument.category if instrument else "Autres",
+        "currency": instrument.currency if instrument else "",
+        "note": instrument.note if instrument else "",
+        "crosscheck": raw.attrs.get("crosscheck"),
+        "dates": [d.strftime("%Y-%m-%d") for d in df.index],
+        "close": _clean(df["Close"]),
+        "mm20": _clean(df["MM20"]),
+        "mm50": _clean(df["MM50"]),
+        "trend": trend_signal(df),
+        "source": raw.attrs.get("source", "Yahoo Finance"),
+    }
+
+
 def dashboard_data(prices: dict[str, pd.DataFrame], period: str = "1y") -> dict:
-    """Prépare les données du tableau de bord (cours, moyennes mobiles, tendance)."""
-    tickers = []
-    for ticker, raw in prices.items():
-        df = add_indicators(raw)
-        tickers.append({
-            "ticker": ticker,
-            "dates": [d.strftime("%Y-%m-%d") for d in df.index],
-            "close": _clean(df["Close"]),
-            "mm20": _clean(df["MM20"]),
-            "mm50": _clean(df["MM50"]),
-            "trend": trend_signal(df),
-            "source": raw.attrs.get("source", "Yahoo Finance"),
-        })
-    return {"generated": date.today().isoformat(), "period": period, "tickers": tickers}
+    """Prépare les données du tableau de bord pour tous les actifs."""
+    return {
+        "generated": date.today().isoformat(),
+        "period": period,
+        "tickers": [asset_data(ticker, raw) for ticker, raw in prices.items()],
+    }
+
+
+def safe_json(data) -> str:
+    """JSON intégrable dans une balise <script> (une valeur ne peut pas la fermer)."""
+    return json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
 
 
 def build_dashboard(prices: dict[str, pd.DataFrame], output: str | Path, period: str = "1y") -> Path:
@@ -52,10 +72,10 @@ def build_dashboard(prices: dict[str, pd.DataFrame], output: str | Path, period:
     if not prices:
         raise ValueError("Aucune donnée à afficher")
 
-    payload = json.dumps(dashboard_data(prices, period), ensure_ascii=False)
-    # Empêche une valeur contenant "</script>" de fermer la balise prématurément
-    payload = payload.replace("</", "<\\/")
-    html = TEMPLATE.read_text(encoding="utf-8").replace(PLACEHOLDER, payload)
+    html = TEMPLATE.read_text(encoding="utf-8")
+    html = html.replace("/*__CSS__*/", (TEMPLATES / "base.css").read_text(encoding="utf-8"))
+    html = html.replace("/*__CHARTS__*/", (TEMPLATES / "charts.js").read_text(encoding="utf-8"))
+    html = html.replace(PLACEHOLDER, safe_json(dashboard_data(prices, period)))
 
     output = Path(output)
     output.parent.mkdir(parents=True, exist_ok=True)

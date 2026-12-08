@@ -1,4 +1,4 @@
-"""Récupération des cours de bourse, avec repli automatique entre plusieurs sources."""
+"""Récupération des cours de bourse : repli entre sources ou croisement de plusieurs sources."""
 
 from __future__ import annotations
 
@@ -23,12 +23,13 @@ def fetch_prices(ticker: str, period: str = "1y", sources: list[DataSource] | No
     sources = sources or [YahooSource()]
     errors = []
     for source in sources:
-        if not source.supports(ticker):
+        symbol = source.resolve(ticker)
+        if symbol is None:
             logger.debug("%s : source %s non applicable", ticker, source.label)
             continue
         logger.info("Téléchargement de %s sur %s (%s)", ticker, period, source.label)
         try:
-            df = source.fetch(ticker, period)
+            df = source.fetch(symbol, period)
         except Exception as exc:  # réseau, ticker inconnu, quota, etc.
             logger.warning("%s : échec avec %s (%s)", ticker, source.label, exc)
             errors.append(f"{source.label} : {exc}")
@@ -41,13 +42,22 @@ def fetch_prices(ticker: str, period: str = "1y", sources: list[DataSource] | No
 
 
 def fetch_many(
-    tickers: list[str], period: str = "1y", sources: list[DataSource] | None = None
+    tickers: list[str], period: str = "1y", sources: list[DataSource] | None = None, cross_check: bool = False
 ) -> dict[str, pd.DataFrame]:
-    """Télécharge plusieurs tickers. Les tickers en erreur sont ignorés (avec un log)."""
+    """Télécharge plusieurs tickers. Les tickers en erreur sont ignorés (avec un log).
+
+    Avec ``cross_check``, chaque ticker est demandé à toutes les sources qui le couvrent
+    et le cours retenu est la médiane (voir ``crosscheck``).
+    """
+    from .crosscheck import fetch_crosschecked
+
     results: dict[str, pd.DataFrame] = {}
     for ticker in tickers:
         try:
-            results[ticker] = fetch_prices(ticker, period, sources)
+            if cross_check:
+                results[ticker] = fetch_crosschecked(ticker, period, sources or [YahooSource()])
+            else:
+                results[ticker] = fetch_prices(ticker, period, sources)
         except Exception as exc:
             logger.error("Échec pour %s : %s", ticker, exc)
     return results

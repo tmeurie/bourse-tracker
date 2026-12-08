@@ -44,7 +44,7 @@ def test_trim_garde_la_periode():
 def test_csv_source(tmp_path):
     (tmp_path / "TEST.csv").write_text("date;close;volume\n2025-01-02;11;5\n2025-01-01;10;4\n", encoding="utf-8")
     source = CsvSource(tmp_path)
-    assert source.supports("test") and not source.supports("AUTRE")
+    assert source.resolve("test") == "TEST" and source.resolve("AUTRE") is None
     df = source.fetch("TEST", "1y")
     assert list(df["Close"]) == [10.0, 11.0]
     assert df["Volume"].iloc[0] == 4
@@ -58,10 +58,10 @@ def test_csv_sans_colonne_date(tmp_path):
 
 # ---------- Coinbase ----------
 
-def test_coinbase_supports():
+def test_coinbase_resolve():
     source = CoinbaseSource()
-    assert source.supports("BTC-USD") and source.supports("eth-eur")
-    assert not source.supports("AAPL") and not source.supports("MC.PA")
+    assert source.resolve("BTC-USD") == "BTC-USD" and source.resolve("eth-eur") == "ETH-EUR"
+    assert source.resolve("AAPL") is None and source.resolve("MC.PA") is None
 
 
 def test_coinbase_pagination(monkeypatch):
@@ -92,7 +92,7 @@ def test_coinbase_paire_inconnue(monkeypatch):
 # ---------- Alpha Vantage ----------
 
 def test_alphavantage_sans_cle(monkeypatch):
-    monkeypatch.delenv(AlphaVantageSource.ENV_KEY, raising=False)
+    monkeypatch.delenv(AlphaVantageSource.key_env, raising=False)
     with pytest.raises(FetchError, match="clé API"):
         AlphaVantageSource().fetch("IBM", "1y")
 
@@ -121,8 +121,8 @@ class FakeSource(DataSource):
         self.name = self.label = name
         self.ok, self.supported, self.calls = ok, supported, 0
 
-    def supports(self, ticker):
-        return self.supported
+    def resolve(self, ticker):
+        return ticker if self.supported else None
 
     def fetch(self, ticker, period):
         self.calls += 1
