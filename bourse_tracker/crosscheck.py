@@ -49,6 +49,15 @@ def consolidate(frames: dict[str, pd.DataFrame], tolerance: float = DEFAULT_TOLE
         raise FetchError("aucune source disponible")
     labels = list(frames)
     closes = pd.concat({label: frames[label]["Close"] for label in labels}, axis=1).sort_index()
+    if len(labels) >= 2:
+        # Après le dernier jour recoupé, on ne garde que les jours fournis par la source
+        # prioritaire : une source secondaire seule (ex. bougie du jour encore en cours)
+        # ne doit pas fixer le dernier cours, mais une source secondaire en retard
+        # (ex. FRED, publié avec quelques jours de décalage) ne doit pas le figer non plus.
+        confirmed = closes.notna().sum(axis=1) >= 2
+        if confirmed.any():
+            tail = closes.index > confirmed[confirmed].index[-1]
+            closes = closes[~tail | closes[labels[0]].notna()]
     median = closes.median(axis=1, skipna=True)
     gaps = closes.div(median, axis=0).sub(1).abs().mul(100)  # écart de chaque source à la médiane, en %
     compared = closes.notna().sum(axis=1) >= 2               # jours couverts par au moins 2 sources
@@ -56,7 +65,7 @@ def consolidate(frames: dict[str, pd.DataFrame], tolerance: float = DEFAULT_TOLE
     per_source = []
     for label in labels:
         g = gaps.loc[compared, label].dropna()
-        last = frames[label]["Close"]
+        last = closes[label].dropna()
         per_source.append({
             "source": label,
             "days": int(frames[label].shape[0]),

@@ -161,3 +161,18 @@ def test_tolerance_par_categorie():
     assert tolerance_for("CL=F") == 3.0
     assert tolerance_for("BTC-USD") == 1.0
     assert tolerance_for("INCONNU") == 0.5
+
+
+def test_jour_en_cours_non_confirme_ignore():
+    # La source B renvoie en plus la bougie du jour, incomplète : elle ne doit pas devenir le dernier cours
+    df, report = consolidate({"A": frame([100, 101]), "B": frame([100, 101, 80])}, tolerance=1.0)
+    assert len(df) == 2 and df["Close"].iloc[-1] == 101
+    assert report["max_gap"] == 0
+    assert {s["source"]: s["last_close"] for s in report["sources"]} == {"A": 101, "B": 101}
+
+
+def test_source_prioritaire_en_avance_conservee():
+    # A (prioritaire) a 2 jours de plus que B, publiée avec retard : ces jours sont gardés
+    df, report = consolidate({"A": frame([100, 101, 102, 103]), "B": frame([100, 101])}, tolerance=1.0)
+    assert len(df) == 4 and df["Close"].iloc[-1] == 103
+    assert report["compared_days"] == 2

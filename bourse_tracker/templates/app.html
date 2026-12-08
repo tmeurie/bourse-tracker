@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bourse Tracker</title>
+<link rel="stylesheet" href="/static/base.css">
+<style>
+  :root { --warn: #9a5b00; --side-w: 296px; }
+  @media (prefers-color-scheme: dark) { :root { --warn: #e3a443; } }
+  body { min-height: 100vh; }
+  .app { display: grid; grid-template-columns: var(--side-w) minmax(0, 1fr); min-height: 100vh; }
+
+  /* Barre latérale */
+  .side { background: var(--panel); border-right: 1px solid var(--rule); padding: 18px 16px 24px;
+    position: sticky; top: 0; height: 100vh; overflow-y: auto; display: flex; flex-direction: column; gap: 22px; }
+  .brand { font-weight: 650; font-size: 1.0625rem; display: flex; align-items: center; gap: 8px; }
+  .brand svg { flex: none; }
+  .side h2 { font-size: .8125rem; font-weight: 600; color: var(--muted); margin: 0 0 8px; }
+  .search { position: relative; }
+  .search label { display: block; font-size: .8125rem; color: var(--muted); margin-bottom: 6px; }
+  input[type="search"] { width: 100%; font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--rule);
+    border-radius: 8px; padding: 8px 10px; }
+  input[type="search"]:focus { outline: 2px solid var(--focus); outline-offset: 0; border-color: transparent; }
+  .results { list-style: none; margin: 4px 0 0; padding: 4px; position: absolute; left: 0; right: 0; z-index: 5;
+    background: var(--panel); border: 1px solid var(--rule); border-radius: 8px; box-shadow: 0 8px 24px rgba(10, 20, 40, .14);
+    max-height: 320px; overflow-y: auto; }
+  .results button { width: 100%; text-align: left; font: inherit; color: var(--ink); background: none; border: 0;
+    padding: 7px 8px; border-radius: 6px; cursor: pointer; display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; }
+  .results button:hover, .results button[aria-selected="true"] { background: var(--row-hover); }
+  .results small { color: var(--muted); grid-column: 1 / -1; }
+  .msg { font-size: .8125rem; margin: 6px 0 0; min-height: 1.2em; }
+  .msg.error { color: var(--down); }
+
+  .watch { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+  .watch li { display: flex; align-items: center; border-radius: 8px; }
+  .watch li:hover { background: var(--row-hover); }
+  .watch li.active { background: var(--row-active); }
+  .watch a { flex: 1; min-width: 0; display: grid; grid-template-columns: auto 1fr auto; gap: 0 9px; align-items: center;
+    padding: 7px 4px 7px 8px; color: var(--ink); text-decoration: none; }
+  .watch .swatch { grid-row: span 2; }
+  .watch .id { font-weight: 600; font-size: .9375rem; }
+  .watch .nm { color: var(--muted); font-size: .8125rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .watch .px { text-align: right; font-size: .875rem; }
+  .watch .pf { text-align: right; font-size: .8125rem; }
+  .icon-btn { font: inherit; color: var(--muted); background: none; border: 0; width: 28px; height: 28px; border-radius: 6px;
+    cursor: pointer; flex: none; margin-right: 4px; }
+  .icon-btn:hover { color: var(--ink); background: var(--grid); }
+  .count { color: var(--muted); font-weight: 400; }
+
+  .sources { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: .875rem; }
+  .sources label { display: flex; gap: 8px; align-items: flex-start; cursor: pointer; }
+  .sources input { margin-top: 3px; accent-color: var(--s1); }
+  .sources .hint { display: block; color: var(--muted); font-size: .75rem; }
+  .sources li.off label { cursor: not-allowed; color: var(--muted); }
+  .switch { display: flex; gap: 10px; align-items: flex-start; font-size: .875rem; cursor: pointer; margin-bottom: 10px; }
+  .switch input { margin-top: 3px; accent-color: var(--s1); }
+  .switch small { display: block; color: var(--muted); font-size: .75rem; }
+
+  /* Zone principale */
+  .main { min-width: 0; display: flex; flex-direction: column; }
+  .topbar { position: sticky; top: 0; z-index: 4; background: var(--bg); border-bottom: 1px solid var(--rule);
+    display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 10px 28px; }
+  .tabs { display: flex; gap: 4px; }
+  .tabs a { color: var(--ink-2); text-decoration: none; padding: 7px 12px; border-radius: 8px; font-size: .9375rem; }
+  .tabs a:hover { background: var(--row-hover); }
+  .tabs a[aria-current="page"] { color: var(--ink); background: var(--row-active); font-weight: 600; }
+  .controls { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .btn { font: inherit; font-size: .875rem; color: var(--ink); background: var(--panel); border: 1px solid var(--rule);
+    border-radius: 8px; padding: 6px 12px; cursor: pointer; text-decoration: none; display: inline-flex; gap: 6px; align-items: center; }
+  .btn:hover { border-color: var(--muted); }
+  .btn.primary { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+  .btn[aria-disabled="true"] { opacity: .5; pointer-events: none; }
+
+  .status { margin: 14px 28px 0; font-size: .875rem; color: var(--ink-2); display: none; align-items: center; gap: 10px; }
+  .status.show { display: flex; }
+  .status.error { color: var(--down); }
+  .spinner { width: 14px; height: 14px; border: 2px solid var(--rule); border-top-color: var(--s1); border-radius: 50%;
+    animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } }
+
+  .view { padding: 8px 28px 56px; max-width: 1180px; }
+  .view h1 { font-size: clamp(1.5rem, 3vw, 2.2rem); line-height: 1.15; font-weight: 600; margin: 24px 0 0; max-width: 28ch; }
+  .lede { color: var(--ink-2); margin: 10px 0 0; max-width: 70ch; }
+  .view section { margin-top: 40px; }
+  .row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin: 22px 0 8px; }
+  .asset-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
+  .asset-head .ident { color: var(--muted); margin: 4px 0 0; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .nm-small { display: block; color: var(--muted); font-size: .8125rem; font-weight: 400; }
+
+  .badge { display: inline-flex; align-items: center; gap: 5px; font-size: .8125rem; color: var(--ink-2); white-space: nowrap; }
+  .badge.ok { color: var(--up); }
+  .badge.warn { color: var(--warn); }
+  .note { border-left: 3px solid var(--warn); padding: 6px 12px; color: var(--ink-2); font-size: .875rem; margin: 12px 0; max-width: 75ch; }
+
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; padding: 0; margin: 0; }
+  .chips button { font: inherit; font-size: .875rem; color: var(--ink-2); background: var(--panel); border: 1px solid var(--rule);
+    border-radius: 999px; padding: 5px 12px 5px 9px; cursor: pointer; display: inline-flex; align-items: center; gap: 7px; }
+  .chips button[aria-pressed="true"] { color: var(--ink); border-color: var(--ink); font-weight: 600; }
+  .chips button[aria-pressed="false"] .swatch { opacity: .35; }
+  .field { display: inline-flex; align-items: center; gap: 8px; font-size: .875rem; color: var(--ink-2); }
+  select { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--rule); border-radius: 8px; padding: 5px 8px; }
+
+  .best { font-weight: 700; }
+  .best::after { content: " \2605"; color: var(--s4); }
+  table.matrix td { text-align: center; min-width: 84px; }
+  table.matrix th { text-align: center; }
+  table.matrix td:first-child, table.matrix th:first-child { text-align: left; }
+
+  .cat { margin-top: 32px; }
+  .cat h2 { margin-bottom: 8px; }
+  .cat td .btn { padding: 4px 10px; }
+  .src-list { color: var(--muted); font-size: .8125rem; white-space: normal; text-align: left; }
+
+  .empty-state { margin: 64px 0; max-width: 52ch; }
+  .empty-state h1 { margin-top: 0; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+  @media (max-width: 900px) {
+    .app { grid-template-columns: 1fr; }
+    .side { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--rule); }
+    .topbar, .view { padding-left: 16px; padding-right: 16px; }
+    .status { margin-left: 16px; margin-right: 16px; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="side" aria-label="Liste de suivi et réglages">
+    <div class="brand">
+      <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><rect width="22" height="22" rx="6" fill="var(--ink)"/>
+        <path d="M5 14.5l3.5-3.5 3 2.5L17 7.5" fill="none" stroke="var(--bg)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      Bourse Tracker
+    </div>
+
+    <form class="search" id="search-form" role="search" autocomplete="off">
+      <label for="search">Ajouter un actif</label>
+      <input type="search" id="search" placeholder="Apple, pétrole, BTC, CAC 40…" aria-controls="results" aria-expanded="false">
+      <ul class="results" id="results" role="listbox" hidden></ul>
+      <p class="msg" id="search-msg" role="status"></p>
+    </form>
+
+    <div>
+      <h2>Liste de suivi <span class="count" id="watch-count"></span></h2>
+      <ul class="watch" id="watch"></ul>
+    </div>
+
+    <div>
+      <h2>Sources de données</h2>
+      <label class="switch"><input type="checkbox" id="cross">
+        <span>Croiser les sources<small>Chaque actif est demandé à toutes les sources cochées ; le cours retenu est la médiane.</small></span></label>
+      <ul class="sources" id="sources"></ul>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <nav class="tabs" aria-label="Sections">
+        <a href="#/" data-view="overview">Vue d'ensemble</a>
+        <a href="#/comparer" data-view="comparer">Comparer</a>
+        <a href="#/catalogue" data-view="catalogue">Catalogue</a>
+      </nav>
+      <div class="controls">
+        <div class="ranges" id="periods" role="group" aria-label="Période"></div>
+        <a class="btn" id="export" href="#" download>Exporter en Excel</a>
+      </div>
+    </header>
+    <div class="status" id="status" role="status" aria-live="polite"></div>
+    <main class="view" id="view"></main>
+  </div>
+</div>
+<script src="/static/charts.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>
