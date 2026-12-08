@@ -1,0 +1,62 @@
+"""Tableau de bord HTML interactif : un fichier autonome, sans dépendance supplémentaire.
+
+Les données sont intégrées en JSON dans le gabarit ``templates/dashboard.html`` ;
+les graphiques (SVG), filtres et tris sont gérés par du JavaScript natif.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+from datetime import date
+from pathlib import Path
+
+import pandas as pd
+
+from .indicators import add_indicators, trend_signal
+
+TEMPLATE = Path(__file__).parent / "templates" / "dashboard.html"
+PLACEHOLDER = "/*__DATA__*/"
+
+
+def _clean(values) -> list:
+    """Convertit une série en liste JSON : NaN -> None, arrondi à 4 décimales."""
+    out = []
+    for v in values:
+        if v is None or (isinstance(v, float) and math.isnan(v)):
+            out.append(None)
+        else:
+            out.append(round(float(v), 4))
+    return out
+
+
+def dashboard_data(prices: dict[str, pd.DataFrame], period: str = "1y") -> dict:
+    """Prépare les données du tableau de bord (cours, moyennes mobiles, tendance)."""
+    tickers = []
+    for ticker, raw in prices.items():
+        df = add_indicators(raw)
+        tickers.append({
+            "ticker": ticker,
+            "dates": [d.strftime("%Y-%m-%d") for d in df.index],
+            "close": _clean(df["Close"]),
+            "mm20": _clean(df["MM20"]),
+            "mm50": _clean(df["MM50"]),
+            "trend": trend_signal(df),
+        })
+    return {"generated": date.today().isoformat(), "period": period, "tickers": tickers}
+
+
+def build_dashboard(prices: dict[str, pd.DataFrame], output: str | Path, period: str = "1y") -> Path:
+    """Écrit le tableau de bord HTML et retourne son chemin."""
+    if not prices:
+        raise ValueError("Aucune donnée à afficher")
+
+    payload = json.dumps(dashboard_data(prices, period), ensure_ascii=False)
+    # Empêche une valeur contenant "</script>" de fermer la balise prématurément
+    payload = payload.replace("</", "<\\/")
+    html = TEMPLATE.read_text(encoding="utf-8").replace(PLACEHOLDER, payload)
+
+    output = Path(output)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(html, encoding="utf-8")
+    return output

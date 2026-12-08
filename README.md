@@ -60,11 +60,26 @@ python -m bourse_tracker AAPL TSLA AIR.PA -p 6mo -o output/mon_rapport.xlsx
 | `--credentials` | Clé JSON du compte de service Google | emplacement gspread |
 | `-v, --verbose` | Logs détaillés | — |
 | `--log-file` | Enregistre aussi les logs (DEBUG inclus) dans un fichier | — |
+| `--html [FICHIER]` | Génère aussi un tableau de bord HTML interactif | même nom que le rapport, en `.html` |
 
 ```bash
 # Garder une trace de chaque exécution
 python -m bourse_tracker AAPL MC.PA --log-file logs/bourse.log
 ```
+
+### Tableau de bord interactif
+
+```bash
+python -m bourse_tracker AAPL MSFT MC.PA --html
+```
+
+Produit un fichier HTML autonome (aucune dépendance ni connexion requise pour l'ouvrir) :
+
+- graphique de performance comparée en base 100, avec infobulle au survol et navigation au clavier (flèches) ;
+- filtres de période (1 mois, 3 mois, 6 mois, tout) qui recalculent graphiques et indicateurs ;
+- tableau des indicateurs triable (performance, volatilité, baisse maximale, tendance) ;
+- détail d'un actif au clic : cours et moyennes mobiles 20 / 50 jours ;
+- thème clair ou sombre selon le système, palette de couleurs lisible par les daltoniens.
 
 ### Export vers Google Sheets
 
@@ -108,6 +123,8 @@ bourse_tracker/
 ├── indicators.py     # Calculs financiers (pandas)
 ├── excel_report.py   # Génération du classeur Excel (openpyxl)
 ├── gsheet_export.py  # Export vers Google Sheets (gspread)
+├── html_dashboard.py # Tableau de bord HTML interactif
+├── templates/        # Gabarit HTML du tableau de bord
 └── cli.py            # Interface en ligne de commande (argparse)
 tests/                # Tests unitaires (pytest)
 Dockerfile            # Conteneurisation

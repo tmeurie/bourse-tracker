@@ -13,6 +13,7 @@ from .fetch import fetch_many
 
 DEFAULT_TICKERS = ["AAPL", "MSFT", "MC.PA", "BNP.PA", "BTC-USD"]
 VALID_PERIODS = ["1mo", "3mo", "6mo", "1y", "2y", "5y", "max"]
+AUTO_HTML = "auto"
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -28,6 +29,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "-o", "--output", default=f"output/rapport_{date.today():%Y-%m-%d}.xlsx",
         help="Fichier Excel de sortie",
+    )
+    parser.add_argument(
+        "--html", metavar="FICHIER", nargs="?", const=AUTO_HTML,
+        help="Génère aussi un tableau de bord HTML interactif "
+             "(défaut : même nom que le rapport Excel, en .html)",
     )
     parser.add_argument(
         "--gsheet", metavar="CLASSEUR",
@@ -77,6 +83,13 @@ def main(argv: list[str] | None = None) -> int:
 
     path = build_report(prices, args.output)
     logging.info("Rapport généré : %s (%d/%d tickers)", path, len(prices), len(tickers))
+
+    if args.html:
+        from .html_dashboard import build_dashboard
+
+        html_path = Path(args.output).with_suffix(".html") if args.html == AUTO_HTML else args.html
+        html_path = build_dashboard(prices, html_path, args.period)
+        logging.info("Tableau de bord généré : %s", html_path)
 
     if args.gsheet:
         from .gsheet_export import export_to_gsheet
