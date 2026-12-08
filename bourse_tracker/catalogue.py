@@ -29,8 +29,11 @@ class Instrument:
                 "sources": ["yahoo", *self.symbols], "note": self.note}
 
 
-def _us_stock(ticker: str, name: str) -> Instrument:
-    return Instrument(ticker, name, "Actions US", "USD", {"alphavantage": ticker, "twelvedata": ticker})
+def _us_stock(ticker: str, name: str, category: str = "Actions US") -> Instrument:
+    return Instrument(ticker, name, category, "USD", {"alphavantage": ticker, "twelvedata": ticker})
+
+
+CHIPS = "Semi-conducteurs et IA"
 
 
 def _eu_stock(ticker: str, name: str, currency: str = "EUR") -> Instrument:
@@ -55,7 +58,6 @@ INSTRUMENTS: list[Instrument] = [
     # Actions US
     _us_stock("AAPL", "Apple"),
     _us_stock("MSFT", "Microsoft"),
-    _us_stock("NVDA", "Nvidia"),
     _us_stock("AMZN", "Amazon"),
     _us_stock("GOOGL", "Alphabet (Google)"),
     _us_stock("META", "Meta Platforms"),
@@ -63,6 +65,20 @@ INSTRUMENTS: list[Instrument] = [
     _us_stock("JPM", "JPMorgan Chase"),
     _us_stock("KO", "Coca-Cola"),
     _us_stock("XOM", "ExxonMobil"),
+    # Semi-conducteurs et intelligence artificielle
+    _us_stock("NVDA", "Nvidia", CHIPS),
+    _us_stock("AMD", "AMD", CHIPS),
+    _us_stock("AVGO", "Broadcom", CHIPS),
+    _us_stock("TSM", "TSMC (ADR)", CHIPS),
+    _us_stock("ARM", "Arm Holdings", CHIPS),
+    _us_stock("MU", "Micron Technology", CHIPS),
+    _us_stock("INTC", "Intel", CHIPS),
+    _us_stock("QCOM", "Qualcomm", CHIPS),
+    _us_stock("SMCI", "Super Micro Computer", CHIPS),
+    _us_stock("PLTR", "Palantir", CHIPS),
+    _us_stock("ASML", "ASML (Nasdaq)", CHIPS),
+    _us_stock("SMH", "ETF VanEck Semiconductor", CHIPS),
+    _us_stock("SOXX", "ETF iShares Semiconductor", CHIPS),
     # Actions Europe
     _eu_stock("MC.PA", "LVMH"),
     _eu_stock("TTE.PA", "TotalEnergies"),

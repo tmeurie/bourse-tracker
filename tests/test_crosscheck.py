@@ -24,6 +24,7 @@ def test_catalogue_categories_et_recherche():
     assert len({i.id for i in catalogue.INSTRUMENTS}) == len(catalogue.INSTRUMENTS)  # pas de doublon
     assert catalogue.search("pétrole")[0].category == "Matières premières"
     assert catalogue.search("btc")[0].id == "BTC-USD"
+    assert {"NVDA", "AMD", "TSM", "SMH"} <= {i.id for i in catalogue.INSTRUMENTS if i.category == "Semi-conducteurs et IA"}
     assert catalogue.search("") == []
 
 

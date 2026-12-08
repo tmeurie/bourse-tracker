@@ -85,6 +85,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="bourse-tracker-desktop", description="Ouvre Bourse Tracker dans sa propre fenêtre.")
     parser.add_argument("--port", type=int, default=DEFAULT_PORT, help=f"Port local (défaut : {DEFAULT_PORT})")
     parser.add_argument("--csv-dir", default=str(data_dir() / "data"), help="Dossier des fichiers CSV")
+    parser.add_argument("--page", default="", help="Page à ouvrir, ex. /actif/NVDA ou /catalogue")
     parser.add_argument("-v", "--verbose", action="store_true")
     args = parser.parse_args(argv)
     setup_logging(args.verbose, data_dir() / "bourse-tracker.log")
@@ -107,7 +108,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if browser:
             # Bloque jusqu'à la fermeture de la fenêtre (profil dédié : processus propre à l'application)
-            subprocess.run(window_command(browser, url, data_dir() / "fenetre"), check=False)
+            page = url + ("#" + args.page if args.page.startswith("/") else "")
+            subprocess.run(window_command(browser, page, data_dir() / "fenetre"), check=False)
         else:
             logging.warning("Ni Edge ni Chrome trouvé : ouverture dans le navigateur par défaut.")
             webbrowser.open(url)

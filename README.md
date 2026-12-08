@@ -18,7 +18,7 @@ Outil en ligne de commande en **Python** qui récupère les cours de bourse (act
 
 - Récupération de l'historique de plusieurs actifs en une commande (`AAPL`, `MC.PA`, `BTC-USD`…)
 - **Application web locale** : liste de suivi, fiche par actif, outil de comparaison, catalogue, export Excel
-- **Catalogue de 46 actifs** : actions US et Europe, indices, matières premières, cryptomonnaies, devises
+- **Catalogue de 58 actifs** : actions US et Europe, semi-conducteurs et IA (Nvidia, AMD, TSMC, Broadcom…), indices, matières premières, cryptomonnaies, devises
 - **8 sources de données** (Yahoo Finance, Coinbase, Kraken, Bitstamp, FRED, Twelve Data, Alpha Vantage, CSV) avec repli automatique
 - **Croisement des sources** : le même actif est demandé à plusieurs fournisseurs, le cours retenu est la médiane, les écarts sont mesurés
 - Calcul d'indicateurs :
@@ -51,7 +51,7 @@ pip install -r requirements.txt
 powershell -ExecutionPolicy Bypass -File scripts\installer-bureau.ps1
 ```
 
-Crée l'icône et les raccourcis **Bureau** et **menu Démarrer**. Un double-clic ouvre Bourse Tracker dans sa propre fenêtre (mode application d'Edge : ni barre d'adresse ni onglets), sans console ; fermer la fenêtre arrête le serveur local. Les données (listes, portefeuille, alertes) restent sur le PC, et le journal est dans `%LOCALAPPDATA%\BourseTracker`. Pour retirer les raccourcis : même commande avec `-Desinstaller`. Lancement manuel : `pythonw -m bourse_tracker.desktop`.
+Crée l'icône et les raccourcis **Bureau** et **menu Démarrer**. Un double-clic ouvre Bourse Tracker dans sa propre fenêtre (mode application d'Edge : ni barre d'adresse ni onglets), sans console ; fermer la fenêtre arrête le serveur local. Les données (listes, portefeuille, alertes) restent sur le PC, et le journal est dans `%LOCALAPPDATA%\BourseTracker`. Pour retirer les raccourcis : même commande avec `-Desinstaller`. Lancement manuel : `pythonw -m bourse_tracker.desktop` (option `--page /actif/NVDA` pour ouvrir directement une page).
 
 ## Application web
 
@@ -65,7 +65,7 @@ L'application s'ouvre dans le navigateur sur http://127.0.0.1:8000 (serveur loca
 - **Vue d'ensemble** : performance comparée en base 100 et tableau d'indicateurs triable.
 - **Fiche actif** : cours, moyennes mobiles 20 / 50 jours, indicateurs et **fiabilité des données** (écart de chaque source avec la médiane).
 - **Comparer** (2 à 4 actifs) : verdict en une phrase, base 100 sur les séances communes, indicateurs côte à côte avec la meilleure valeur signalée, écart de performance avec une référence, matrice de corrélation des rendements.
-- **Catalogue** : les 46 actifs par catégorie, avec les sources capables de fournir chacun.
+- **Catalogue** : les 58 actifs par catégorie, avec les sources capables de fournir chacun.
 - Période de 1 mois à l'historique complet, choix des sources, croisement activable, **export Excel** en un clic.
 - **Graphique avancé** (fiche actif) : chandeliers japonais ou ligne, volumes, moyennes mobiles 20 / 50, bandes de Bollinger, RSI 14 et MACD (12, 26, 9) dans des panneaux synchronisés, réticule et infobulle OHLC.
 - **Variation du jour** dans la liste de suivi et le tableau, **fourchette sur 52 semaines** sur la fiche actif.
