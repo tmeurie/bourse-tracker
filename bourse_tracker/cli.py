@@ -8,6 +8,7 @@ import sys
 from datetime import date
 from pathlib import Path
 
+from .config import load_env
 from .excel_report import build_report
 from .fetch import fetch_many
 from .sources import SOURCES, get_sources
@@ -99,6 +100,7 @@ def setup_logging(verbose: bool = False, log_file: str | Path | None = None) -> 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     setup_logging(args.verbose, args.log_file)
+    load_env()
 
     tickers = [t.upper() for t in args.tickers]
     prices = fetch_many(tickers, args.period, get_sources(args.source, args.csv_dir), cross_check=args.cross_check)

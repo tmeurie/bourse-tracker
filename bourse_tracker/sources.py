@@ -84,6 +84,7 @@ class DataSource(ABC):
     name: str            # identifiant utilisé dans la CLI
     label: str           # nom affiché dans les rapports
     key_env: str = ""    # variable d'environnement de la clé API, si nécessaire
+    key_url: str = ""    # page où obtenir une clé gratuite
     generic = False      # True : accepte tout ticker absent du catalogue
 
     @property
@@ -126,6 +127,7 @@ class AlphaVantageSource(DataSource):
 
     name, label, generic = "alphavantage", "Alpha Vantage", True
     key_env = "ALPHAVANTAGE_API_KEY"
+    key_url = "https://www.alphavantage.co/support/#api-key"
     URL = "https://www.alphavantage.co/query"
 
     def __init__(self, api_key: str | None = None):
@@ -170,6 +172,7 @@ class TwelveDataSource(DataSource):
 
     name, label, generic = "twelvedata", "Twelve Data", True
     key_env = "TWELVEDATA_API_KEY"
+    key_url = "https://twelvedata.com/pricing"
     URL = "https://api.twelvedata.com/time_series"
 
     def __init__(self, api_key: str | None = None):

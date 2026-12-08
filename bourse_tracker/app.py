@@ -32,6 +32,7 @@ import pandas as pd
 from . import catalogue
 from .cli import VALID_PERIODS, setup_logging
 from .crosscheck import fetch_crosschecked
+from .config import load_env
 from .excel_report import build_report
 from .fetch import fetch_prices
 from .html_dashboard import asset_data
@@ -160,7 +161,8 @@ class App:
         return {
             "categories": catalogue.CATEGORIES,
             "instruments": [i.to_dict() for i in catalogue.INSTRUMENTS],
-            "sources": [{"name": s.name, "label": s.label, "available": s.available, "key_env": s.key_env}
+            "sources": [{"name": s.name, "label": s.label, "available": s.available, "key_env": s.key_env,
+                         "key_url": s.key_url}
                         for s in sources],
             "default_sources": [s for s in self.default_sources if s in SOURCES],
             "periods": VALID_PERIODS,
@@ -234,6 +236,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--log-file", help="Enregistre aussi les logs dans ce fichier")
     args = parser.parse_args(argv)
     setup_logging(args.verbose, args.log_file)
+    load_env()
 
     server = create_server(args.host, args.port, App(MarketService(args.csv_dir)))
     url = f"http://{args.host}:{server.server_address[1]}/"

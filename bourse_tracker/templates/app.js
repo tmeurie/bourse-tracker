@@ -174,7 +174,9 @@
     $("#cross").checked = S.cross;
     $("#sources").innerHTML = CFG.sources.map(s => {
       const on = S.sources.includes(s.name);
-      const hint = !s.available ? `Clé API requise : variable ${s.key_env}` : s.name === "csv" ? "Fichiers data/&lt;TICKER&gt;.csv" : "";
+      const hint = !s.available
+        ? `Clé API gratuite requise${s.key_url ? ` (<a href="${esc(s.key_url)}" target="_blank" rel="noopener noreferrer">obtenir une clé</a>)` : ""}, à placer dans le fichier .env : ${esc(s.key_env)}`
+        : s.name === "csv" ? "Fichiers data/&lt;TICKER&gt;.csv" : "";
       return `<li class="${s.available ? "" : "off"}"><label><input type="checkbox" value="${s.name}" ${on && s.available ? "checked" : ""} ${s.available ? "" : "disabled"}>
         <span>${esc(s.label)}${hint ? `<span class="hint">${hint}</span>` : ""}</span></label></li>`;
     }).join("");

@@ -13,3 +13,6 @@ service_account*.json
 # Journaux d'exécution
 logs/
 *.log
+
+# Clés API locales (ne jamais publier)
+.env

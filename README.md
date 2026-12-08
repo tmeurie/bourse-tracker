@@ -113,6 +113,18 @@ Les sources sont essayées dans l'ordre indiqué. Si l'une échoue (réseau, tic
 
 La source utilisée pour chaque actif est indiquée dans les logs et dans le tableau de bord.
 
+### Clés API gratuites (Twelve Data, Alpha Vantage)
+
+Elles ajoutent une 3e ou 4e source aux actions US, devises, pétrole et gaz.
+
+1. Créer un compte gratuit sur [Twelve Data](https://twelvedata.com/pricing) (offre Basic) et demander une clé sur [Alpha Vantage](https://www.alphavantage.co/support/#api-key).
+2. Copier `.env.example` en `.env` à la racine du projet et y coller les deux clés.
+3. Relancer l'application ou la commande : les sources apparaissent comme disponibles.
+
+Le fichier `.env` est ignoré par git : les clés ne sont jamais publiées. Une variable déjà définie dans le système (par exemple avec `setx`) est prioritaire sur le fichier.
+
+Limites des offres gratuites : Twelve Data, 8 requêtes par minute et 800 par jour ; Alpha Vantage, 25 requêtes par jour. L'application garde les cours 10 minutes en cache pour les économiser.
+
 ### Croisement des sources
 
 ```bash
@@ -193,6 +205,7 @@ Les tests n'utilisent pas le réseau : les indicateurs et la génération Excel 
 bourse_tracker/
 ├── app.py            # Application web locale (serveur HTTP + API JSON)
 ├── catalogue.py      # Catalogue des actifs et symbole de chaque source
+├── config.py         # Chargement des clés API depuis .env
 ├── sources.py        # 8 sources de données au format commun
 ├── crosscheck.py     # Croisement des sources (médiane, écarts, tolérances)
 ├── fetch.py          # Récupération avec repli entre sources
