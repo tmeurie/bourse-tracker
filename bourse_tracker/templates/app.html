@@ -122,6 +122,51 @@
   .src-list { color: var(--muted); font-size: .8125rem; white-space: normal; text-align: left; }
 
   .empty-state { margin: 64px 0; max-width: 52ch; }
+
+  /* Barre supérieure : actualisation */
+  .auto { display: inline-flex; gap: 6px; align-items: center; font-size: .8125rem; color: var(--ink-2); cursor: pointer; }
+  .auto input { accent-color: var(--brand); }
+  .updated { font-size: .75rem; color: var(--muted); min-width: 9ch; }
+  .alert-banner { margin: 14px 32px 0; padding: 10px 14px; border: 1px solid var(--brass-mark); border-radius: var(--rayon-m);
+    background: color-mix(in oklab, var(--brass-mark) 12%, var(--bg)); color: var(--ink); display: flex; justify-content: space-between; gap: 12px; }
+  .alert-banner[hidden] { display: none; }
+
+  /* Carte de chaleur */
+  .heat { display: grid; grid-template-columns: repeat(auto-fill, minmax(156px, 1fr)); gap: 6px; }
+  .heat .tile { display: flex; flex-direction: column; gap: 2px; padding: 12px; border-radius: var(--rayon-m); color: var(--ink);
+    text-decoration: none; min-height: 92px; border: 1px solid var(--rule); }
+  .heat .tile:hover { border-color: var(--ink-2); }
+  .heat .tile .ticker { font-size: 1.125rem; }
+  .heat .tile .nm { font-size: .8125rem; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .heat .tile b { margin-top: auto; font-weight: 600; font-size: 1rem; }
+
+  /* Fiche actif : fourchette 52 semaines et outils du graphique */
+  .range52 { display: grid; grid-template-columns: auto 1fr auto; gap: 14px; align-items: center; margin: 6px 0 18px; max-width: 720px; }
+  .range52 .lab { font-size: .75rem; color: var(--muted); display: flex; flex-direction: column; }
+  .range52 .lab.r { text-align: right; }
+  .range52 .lab b { color: var(--ink); font-size: .9375rem; font-weight: 500; }
+  .range52 .track { position: relative; height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--down), var(--muted), var(--up)); opacity: .9; }
+  .range52 .mark { position: absolute; top: 50%; width: 12px; height: 12px; border-radius: 50%; background: var(--brass-mark);
+    border: 2px solid var(--bg); transform: translate(-50%, -50%); }
+  .chart-tools { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin: 8px 0 10px; }
+  .toggles { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; margin: 0; padding: 0; }
+  .toggles button { font: inherit; font-size: .8125rem; color: var(--ink-2); background: none; border: 1px solid var(--rule);
+    border-radius: var(--rayon-rond); padding: 3px 10px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+  .toggles button[aria-pressed="true"] { color: var(--ink); border-color: var(--ink-2); background: var(--row-active); }
+  .toggles button[aria-pressed="false"] .key { opacity: .35; }
+  .pane-label { fill: var(--muted); }
+
+  /* Alertes et portefeuille */
+  .alert-form { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 8px 0; }
+  .alert-form input[type="number"] { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--rule);
+    border-radius: var(--rayon-m); padding: 5px 8px; width: 150px; }
+  .alert-list { list-style: none; padding: 0; margin: 8px 0 0; display: flex; flex-direction: column; gap: 4px; max-width: 560px; }
+  .alert-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--rule); }
+  .totals { display: flex; flex-wrap: wrap; gap: 12px 48px; margin: 22px 0 12px; }
+  .totals div { display: grid; grid-template-columns: auto auto; gap: 2px 16px; align-items: baseline; }
+  .totals dt { color: var(--muted); font-size: .8125rem; }
+  .totals dd { margin: 0; font-size: 1.25rem; font-weight: 600; }
+  .alloc { display: flex; gap: 2px; height: 14px; border-radius: var(--rayon-s); overflow: hidden; margin: 10px 0 8px; max-width: 900px; }
   .empty-state h1 { margin-top: 0; }
   .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
@@ -145,7 +190,7 @@
 
     <form class="search" id="search-form" role="search" autocomplete="off">
       <label for="search">Ajouter un actif</label>
-      <input type="search" id="search" placeholder="Apple, pétrole, BTC, CAC 40…" aria-controls="results" aria-expanded="false">
+      <input type="search" id="search" placeholder="Apple, pétrole, BTC, CAC 40…  ( / )" aria-controls="results" aria-expanded="false" aria-keyshortcuts="/">
       <ul class="results" id="results" role="listbox" hidden></ul>
       <p class="msg" id="search-msg" role="status"></p>
     </form>
@@ -168,13 +213,18 @@
       <nav class="tabs" aria-label="Sections">
         <a href="#/" data-view="overview">Vue d'ensemble</a>
         <a href="#/comparer" data-view="comparer">Comparer</a>
+        <a href="#/portefeuille" data-view="portefeuille">Portefeuille</a>
         <a href="#/catalogue" data-view="catalogue">Catalogue</a>
       </nav>
       <div class="controls">
         <div class="ranges" id="periods" role="group" aria-label="Période"></div>
+        <label class="auto"><input type="checkbox" id="auto"> Actualiser chaque minute</label>
+        <span class="updated" id="updated" aria-live="polite"></span>
+        <a class="btn" id="export-csv" href="#" download>CSV</a>
         <a class="btn" id="export" href="#" download>Exporter en Excel</a>
       </div>
     </header>
+    <div class="alert-banner" id="alert-banner" role="alert" hidden></div>
     <div class="status" id="status" role="status" aria-live="polite"></div>
     <main class="view" id="view"></main>
   </div>

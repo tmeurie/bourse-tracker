@@ -15,7 +15,7 @@ from pathlib import Path
 import pandas as pd
 
 from . import catalogue
-from .indicators import add_indicators, trend_signal
+from .indicators import add_indicators, bollinger, macd, rsi, trend_signal
 
 TEMPLATES = Path(__file__).parent / "templates"
 TEMPLATE = TEMPLATES / "dashboard.html"
@@ -36,6 +36,7 @@ def _clean(values) -> list:
 def asset_data(ticker: str, raw: pd.DataFrame) -> dict:
     """Données d'un actif pour l'affichage : cours, moyennes mobiles, tendance, source."""
     df = add_indicators(raw)
+    bb, md = bollinger(df["Close"]), macd(df["Close"])
     instrument = catalogue.get(ticker)
     return {
         "ticker": ticker,
@@ -45,9 +46,19 @@ def asset_data(ticker: str, raw: pd.DataFrame) -> dict:
         "note": instrument.note if instrument else "",
         "crosscheck": raw.attrs.get("crosscheck"),
         "dates": [d.strftime("%Y-%m-%d") for d in df.index],
+        "open": _clean(df["Open"]),
+        "high": _clean(df["High"]),
+        "low": _clean(df["Low"]),
         "close": _clean(df["Close"]),
+        "volume": [None if pd.isna(v) else int(v) for v in df["Volume"]],
         "mm20": _clean(df["MM20"]),
         "mm50": _clean(df["MM50"]),
+        "bb_up": _clean(bb["Haute"]),
+        "bb_low": _clean(bb["Basse"]),
+        "rsi": _clean(rsi(df["Close"])),
+        "macd": _clean(md["MACD"]),
+        "macd_signal": _clean(md["Signal"]),
+        "macd_hist": _clean(md["Histogramme"]),
         "trend": trend_signal(df),
         "source": raw.attrs.get("source", "Yahoo Finance"),
     }

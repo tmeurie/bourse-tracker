@@ -216,6 +216,136 @@
            `<span class="${cls}">${v >= 0 ? "▲" : "▼"}</span> ${pct(v)}</span>`;
   }
 
+  /**
+   * Graphique de cours multi-panneaux (chandeliers ou ligne, volumes, RSI, MACD) avec réticule commun.
+   * a : actif (dates, open, high, low, close, volume, mm20, mm50, bb_up, bb_low, rsi, macd, macd_signal, macd_hist)
+   * o : { mode: "candles"|"line", show: Set("mm20","mm50","bb","volume","rsi","macd"), label }
+   * Les séances sont espacées régulièrement (pas de trou pour les week-ends et jours fériés).
+   */
+  function priceChart(host, a, o) {
+    const n = a.dates.length;
+    if (n < 2) { host.innerHTML = '<p class="empty">Pas assez de séances pour tracer le graphique.</p>'; return; }
+    const show = o.show;
+    const panes = [{ id: "main", h: 300 }];
+    if (show.has("volume") && a.volume.some(v => v)) panes.push({ id: "volume", h: 64 });
+    if (show.has("rsi")) panes.push({ id: "rsi", h: 88 });
+    if (show.has("macd")) panes.push({ id: "macd", h: 96 });
+    const W = Math.max(320, host.clientWidth), m = { l: 64, r: 12 }, GAP = 16, AX = 24;
+    let top = 6; for (const p of panes) { p.y0 = top; top += p.h + GAP; }
+    const H = top - GAP + AX, iw = W - m.l - m.r, step = iw / n;
+    const x = i => m.l + (i + 0.5) * step;
+    const scale = (p, lo, hi) => { if (lo === hi) { lo -= 1; hi += 1; } const t = niceTicks(lo, hi, p.id === "main" ? 5 : 2); p.lo = t[0]; p.hi = t[t.length - 1]; p.ticks = t; p.y = v => p.y0 + p.h - (v - p.lo) / (p.hi - p.lo) * p.h; };
+    const ext = arrs => { let lo = Infinity, hi = -Infinity; for (const arr of arrs) for (const v of arr) if (v != null) { lo = Math.min(lo, v); hi = Math.max(hi, v); } return [lo, hi]; };
+    const P = Object.fromEntries(panes.map(p => [p.id, p]));
+    const mainArrs = o.mode === "candles" ? [a.low, a.high] : [a.close];
+    if (show.has("bb")) mainArrs.push(a.bb_up, a.bb_low);
+    if (show.has("mm20")) mainArrs.push(a.mm20);
+    if (show.has("mm50")) mainArrs.push(a.mm50);
+    scale(P.main, ...ext(mainArrs));
+    if (P.volume) { P.volume.lo = 0; P.volume.hi = Math.max(...a.volume.map(v => v || 0)) || 1; P.volume.ticks = []; P.volume.y = v => P.volume.y0 + P.volume.h - v / P.volume.hi * P.volume.h; }
+    if (P.rsi) { P.rsi.lo = 0; P.rsi.hi = 100; P.rsi.ticks = [30, 70]; P.rsi.y = v => P.rsi.y0 + P.rsi.h - v / 100 * P.rsi.h; }
+    if (P.macd) { const [lo, hi] = ext([a.macd, a.macd_signal, a.macd_hist]); const mx = Math.max(Math.abs(lo), Math.abs(hi)) || 1; scale(P.macd, -mx, mx); P.macd.ticks = [0]; }
+    const path = (vals, p) => { let d = "", pen = false; vals.forEach((v, i) => { if (v == null) { pen = false; return; } d += `${pen ? "L" : "M"}${x(i).toFixed(1)},${p.y(v).toFixed(1)}`; pen = true; }); return d; };
+    const fmtVol = v => v >= 1e9 ? n1.format(v / 1e9) + " Md" : v >= 1e6 ? n1.format(v / 1e6) + " M" : v >= 1e3 ? n1.format(v / 1e3) + " k" : String(v);
+
+    let svg = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" tabindex="0" role="img" aria-label="${esc(o.label)}">`;
+    for (const p of panes) {
+      for (const v of p.ticks) {
+        const dash = p.id === "rsi" ? ' stroke-dasharray="3 3"' : "";
+        const base = p.id === "macd" && v === 0;
+        svg += `<line x1="${m.l}" x2="${W - m.r}" y1="${p.y(v)}" y2="${p.y(v)}" stroke="var(${base ? "--brass-mark" : p.id === "rsi" ? "--muted" : "--grid"})" stroke-width="1"${dash}/>`;
+        svg += `<text class="axis${base ? " base" : ""}" x="${m.l - 8}" y="${p.y(v) + 4}" text-anchor="end">${p.id === "main" ? n2.format(v).replace(/,00$/, "") : n1.format(v).replace(/,0$/, "")}</text>`;
+      }
+      if (p.id !== "main") svg += `<text class="axis pane-label" x="${m.l + 6}" y="${p.y0 + 12}">${{ volume: "Volume", rsi: "RSI 14", macd: "MACD 12, 26, 9" }[p.id]}</text>`;
+    }
+    // Repères de mois sur l'axe du bas
+    let last = "";
+    const every = Math.max(1, Math.ceil(n / (iw / 70)));
+    a.dates.forEach((d, i) => { const k = d.slice(0, 7); if (k !== last) { last = k; const dt = new Date(parseDay(d)); svg += `<text class="axis" x="${x(i)}" y="${H - 6}" text-anchor="middle" data-m="${k}">${dt.getUTCMonth() === 0 ? fMonthY.format(dt) : fMonth.format(dt)}</text>`; } });
+    if (show.has("bb")) {
+      const up = a.bb_up.map((v, i) => v == null ? null : [x(i), P.main.y(v)]).filter(Boolean);
+      const lo = a.bb_low.map((v, i) => v == null ? null : [x(i), P.main.y(v)]).filter(Boolean).reverse();
+      if (up.length) svg += `<path d="M${[...up, ...lo].map(p => p.map(c => c.toFixed(1)).join(",")).join("L")}Z" fill="var(--s7)" opacity=".10"/>`;
+      svg += `<path d="${path(a.bb_up, P.main)}" fill="none" stroke="var(--s7)" stroke-width="1" opacity=".7"/><path d="${path(a.bb_low, P.main)}" fill="none" stroke="var(--s7)" stroke-width="1" opacity=".7"/>`;
+    }
+    if (o.mode === "candles") {
+      const bw = Math.max(1, Math.min(9, step * 0.62));
+      for (let i = 0; i < n; i++) {
+        const op = a.open[i], c = a.close[i], hi = a.high[i], lo = a.low[i];
+        if (c == null) continue;
+        const col = c >= (op ?? c) ? "var(--up)" : "var(--down)";
+        svg += `<line x1="${x(i)}" x2="${x(i)}" y1="${P.main.y(hi ?? c)}" y2="${P.main.y(lo ?? c)}" stroke="${col}" stroke-width="1"/>`;
+        const y1 = P.main.y(Math.max(op ?? c, c)), y2 = P.main.y(Math.min(op ?? c, c));
+        svg += `<rect x="${(x(i) - bw / 2).toFixed(1)}" y="${y1.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(1, y2 - y1).toFixed(1)}" fill="${col}"/>`;
+      }
+    } else {
+      svg += `<path d="${path(a.close, P.main)}" fill="none" stroke="var(--ink)" stroke-width="1.75" stroke-linejoin="round"/>`;
+    }
+    if (show.has("mm20")) svg += `<path d="${path(a.mm20, P.main)}" fill="none" stroke="var(--s1)" stroke-width="1.75" stroke-dasharray="5 4"/>`;
+    if (show.has("mm50")) svg += `<path d="${path(a.mm50, P.main)}" fill="none" stroke="var(--s2)" stroke-width="1.75" stroke-dasharray="5 4"/>`;
+    if (P.volume) {
+      const bw = Math.max(1, step * 0.62);
+      a.volume.forEach((v, i) => { if (!v) return; const up = (a.close[i] ?? 0) >= (a.open[i] ?? a.close[i] ?? 0); const y = P.volume.y(v); svg += `<rect x="${(x(i) - bw / 2).toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${(P.volume.y0 + P.volume.h - y).toFixed(1)}" fill="var(--${up ? "up" : "down"})" opacity=".45"/>`; });
+    }
+    if (P.rsi) {
+      svg += `<rect x="${m.l}" y="${P.rsi.y(70)}" width="${iw}" height="${P.rsi.y(30) - P.rsi.y(70)}" fill="var(--s7)" opacity=".07"/>`;
+      svg += `<path d="${path(a.rsi, P.rsi)}" fill="none" stroke="var(--s7)" stroke-width="1.5"/>`;
+    }
+    if (P.macd) {
+      const bw = Math.max(1, step * 0.62);
+      a.macd_hist.forEach((v, i) => { if (v == null) return; const y0 = P.macd.y(0), y = P.macd.y(v); svg += `<rect x="${(x(i) - bw / 2).toFixed(1)}" y="${Math.min(y, y0).toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(1, Math.abs(y - y0)).toFixed(1)}" fill="var(--${v >= 0 ? "up" : "down"})" opacity=".55"/>`; });
+      svg += `<path d="${path(a.macd, P.macd)}" fill="none" stroke="var(--s1)" stroke-width="1.5"/><path d="${path(a.macd_signal, P.macd)}" fill="none" stroke="var(--s2)" stroke-width="1.5"/>`;
+    }
+    svg += `<g class="cross" style="display:none"><line class="vx" y1="0" y2="${H - AX}" stroke="var(--muted)" stroke-width="1"/><line class="hy" x1="${m.l}" x2="${W - m.r}" stroke="var(--muted)" stroke-width="1" stroke-dasharray="3 3"/></g>`;
+    svg += `<rect x="${m.l}" y="0" width="${iw}" height="${H - AX}" fill="transparent"/></svg>`;
+    host.innerHTML = svg + '<div class="tip" role="status"></div>';
+
+    // Éviter le chevauchement des étiquettes de mois
+    let lastX = -Infinity;
+    host.querySelectorAll("text[data-m]").forEach(t => { const tx = +t.getAttribute("x"); if (tx - lastX < 64) t.remove(); else lastX = tx; });
+
+    const el = host.querySelector("svg"), cross = el.querySelector(".cross"), vx = cross.querySelector(".vx"), hy = cross.querySelector(".hy"), tip = host.querySelector(".tip");
+    let idx = -1;
+    function show_(i, py) {
+      idx = i;
+      vx.setAttribute("x1", x(i)); vx.setAttribute("x2", x(i));
+      if (py != null && py >= P.main.y0 && py <= P.main.y0 + P.main.h) { hy.style.display = ""; hy.setAttribute("y1", py); hy.setAttribute("y2", py); } else hy.style.display = "none";
+      cross.style.display = "";
+      const prev = i > 0 ? a.close[i - 1] : null, c = a.close[i];
+      const ch = prev && c != null ? (c / prev - 1) * 100 : null;
+      const row = (k, v) => `<div class="r"><span></span><span>${k}</span><b>${v}</b></div>`;
+      tip.innerHTML = `<div class="d">${fDate.format(new Date(parseDay(a.dates[i])))}</div>`
+        + (o.mode === "candles" ? row("Ouverture", num(a.open[i])) + row("Plus haut", num(a.high[i])) + row("Plus bas", num(a.low[i])) : "")
+        + row("Clôture", num(c)) + row("Variation", `<span class="${ch >= 0 ? "up" : "down"}">${pct(ch, n2)}</span>`)
+        + (P.volume && a.volume[i] ? row("Volume", fmtVol(a.volume[i])) : "")
+        + (P.rsi && a.rsi[i] != null ? row("RSI", n1.format(a.rsi[i])) : "")
+        + (P.macd && a.macd[i] != null ? row("MACD", n2.format(a.macd[i])) : "");
+      tip.style.display = "block";
+      const left = x(i) + 14 + tip.offsetWidth > W ? x(i) - 14 - tip.offsetWidth : x(i) + 14;
+      tip.style.left = left + "px"; tip.style.top = "8px";
+    }
+    const hide = () => { cross.style.display = "none"; tip.style.display = "none"; };
+    el.addEventListener("pointermove", e => {
+      const box = el.getBoundingClientRect(), k = W / box.width;
+      const px = (e.clientX - box.left) * k, py = (e.clientY - box.top) * k;
+      if (px < m.l || px > m.l + iw) return hide();
+      show_(Math.min(n - 1, Math.max(0, Math.floor((px - m.l) / step))), py);
+    });
+    el.addEventListener("pointerleave", hide);
+    el.addEventListener("blur", hide);
+    el.addEventListener("keydown", e => {
+      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+      e.preventDefault();
+      show_(idx < 0 ? n - 1 : Math.min(n - 1, Math.max(0, idx + (e.key === "ArrowRight" ? 1 : -1))));
+    });
+  }
+
+  /** Variation du jour en % (dernière clôture contre la précédente). */
+  function dayChange(close) {
+    const c = close.filter(v => v != null);
+    return c.length < 2 ? null : (c[c.length - 1] / c[c.length - 2] - 1) * 100;
+  }
+
   /** Glyphe « consensus » : trois sources qui convergent vers la médiane. */
   const consensusGlyph = (size = 14) =>
     `<svg class="glyph" width="${size}" height="${size}" viewBox="0 0 14 14" aria-hidden="true"><path d="M1.5 3 L7 7 M1.5 7 L7 7 M1.5 11 L7 7 M7 7 H12.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/></svg>`;
@@ -233,5 +363,5 @@
   }
 
   global.BT = { DAY, n1, n2, fDate, sign, pct, plainPct, num, esc, parseDay, color, metrics, correlation,
-                lineChart, legend, trendCell, perfCell, consensusGlyph, sparkline };
+                lineChart, priceChart, dayChange, legend, trendCell, perfCell, consensusGlyph, sparkline };
 })(window);

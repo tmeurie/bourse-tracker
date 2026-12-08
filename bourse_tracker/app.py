@@ -7,7 +7,8 @@ consommée par l'interface ``templates/app.html`` :
 
 - ``GET /api/config``       catalogue d'instruments, sources disponibles, périodes ;
 - ``GET /api/prices``       cours et indicateurs (``tickers``, ``period``, ``sources``, ``cross``) ;
-- ``GET /api/report.xlsx``  rapport Excel des mêmes données, à télécharger.
+- ``GET /api/report.xlsx``  rapport Excel des mêmes données, à télécharger ;
+- ``GET /api/prices.csv``   historique brut (OHLCV) au format CSV.
 """
 
 from __future__ import annotations
@@ -78,12 +79,14 @@ class MarketService:
         self._cache: dict[tuple, tuple[float, pd.DataFrame]] = {}
         self._lock = threading.Lock()
 
-    def prices(self, ticker: str, period: str, source_names: list[str], cross: bool) -> pd.DataFrame:
+    def prices(self, ticker: str, period: str, source_names: list[str], cross: bool,
+               max_age: float | None = None) -> pd.DataFrame:
         key = (ticker, period, tuple(source_names), cross)
         now = time.monotonic()
+        ttl = min(self.ttl, max_age) if max_age else self.ttl
         with self._lock:
             hit = self._cache.get(key)
-        if hit and now - hit[0] < self.ttl:
+        if hit and now - hit[0] < ttl:
             return hit[1]
         sources = get_sources(source_names, self.csv_dir)
         df = (self.crosschecker if cross else self.fetcher)(ticker, period, sources)
@@ -91,11 +94,11 @@ class MarketService:
             self._cache[key] = (now, df)
         return df
 
-    def many(self, tickers: list[str], period: str, source_names: list[str], cross: bool):
+    def many(self, tickers: list[str], period: str, source_names: list[str], cross: bool, max_age: float | None = None):
         """Récupère plusieurs actifs en parallèle. Retourne (données par ticker, erreurs par ticker)."""
         def job(ticker):
             try:
-                return ticker, self.prices(ticker, period, source_names, cross), None
+                return ticker, self.prices(ticker, period, source_names, cross, max_age), None
             except Exception as exc:
                 logger.warning("Échec pour %s : %s", ticker, exc)
                 return ticker, None, str(exc)
@@ -154,6 +157,8 @@ class App:
             return self.prices(query)
         if path == "/api/report.xlsx":
             return self.report(query)
+        if path == "/api/prices.csv":
+            return self.csv(query)
         return _json({"error": "Page introuvable."}, 404)
 
     def config(self) -> dict:
@@ -172,13 +177,32 @@ class App:
 
     def prices(self, query: dict) -> Response:
         tickers, period, sources, cross = parse_query(query)
-        prices, errors = self.service.many(tickers, period, sources, cross)
+        try:
+            max_age = max(30, min(3600, int(_one(query, "maxage", "0")))) if _one(query, "maxage", "") else None
+        except ValueError:
+            raise ApiError("maxage doit être un nombre de secondes.") from None
+        prices, errors = self.service.many(tickers, period, sources, cross, max_age)
         return _json({
             "period": period,
             "cross": cross,
             "assets": [asset_data(t, prices[t]) for t in tickers if t in prices],
             "errors": errors,
         })
+
+    def csv(self, query: dict) -> Response:
+        tickers, period, sources, cross = parse_query(query)
+        prices, errors = self.service.many(tickers, period, sources, cross)
+        if not prices:
+            raise ApiError("Aucune donnée à exporter : " + " ; ".join(errors.values()))
+        frames = []
+        for t in tickers:
+            if t in prices:
+                df = prices[t][["Open", "High", "Low", "Close", "Volume"]].copy()
+                df.insert(0, "Ticker", t)
+                frames.append(df)
+        body = pd.concat(frames).reset_index().to_csv(index=False, float_format="%.4f").encode("utf-8-sig")
+        filename = f"bourse-tracker_{date.today():%Y-%m-%d}.csv"
+        return 200, "text/csv; charset=utf-8", body, {"Content-Disposition": f'attachment; filename="{filename}"'}
 
     def report(self, query: dict) -> Response:
         tickers, period, sources, cross = parse_query(query)

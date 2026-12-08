@@ -116,3 +116,34 @@ def test_serveur_http(app):
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_export_csv(app):
+    status, ctype, body, headers = app.handle("/api/prices.csv", {"tickers": ["AAPL,MSFT"], "period": ["6mo"]})
+    assert status == 200 and ctype.startswith("text/csv")
+    lines = body.decode("utf-8-sig").splitlines()
+    assert lines[0] == "Date,Ticker,Open,High,Low,Close,Volume"
+    assert len(lines) == 1 + 2 * 60 and lines[1].split(",")[1] == "AAPL"
+    assert "attachment" in headers["Content-Disposition"]
+
+
+def test_prices_contient_ohlcv_et_indicateurs(app):
+    _, res = get_json(app, "/api/prices", tickers="AAPL")
+    a = res["assets"][0]
+    for key in ("open", "high", "low", "volume", "rsi", "macd", "macd_signal", "macd_hist", "bb_up", "bb_low"):
+        assert len(a[key]) == len(a["dates"]), key
+    assert a["volume"][0] == 1000 and a["rsi"][0] is None
+
+
+def test_fraicheur_des_donnees():
+    fetcher = Recorder()
+    service = MarketService(fetcher=fetcher, ttl=600)
+    service.prices("AAPL", "1y", ["yahoo"], False)
+    service.prices("AAPL", "1y", ["yahoo"], False)                  # servi par le cache
+    service.prices("AAPL", "1y", ["yahoo"], False, max_age=1e-9)    # cache jugé trop ancien
+    assert len(fetcher.calls) == 2
+
+
+def test_maxage_invalide(app):
+    with pytest.raises(ApiError, match="maxage"):
+        app.handle("/api/prices", {"tickers": ["AAPL"], "maxage": ["bientôt"]})

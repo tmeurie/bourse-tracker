@@ -59,6 +59,12 @@ L'application s'ouvre dans le navigateur sur http://127.0.0.1:8000 (serveur loca
 - **Comparer** (2 à 4 actifs) : verdict en une phrase, base 100 sur les séances communes, indicateurs côte à côte avec la meilleure valeur signalée, écart de performance avec une référence, matrice de corrélation des rendements.
 - **Catalogue** : les 46 actifs par catégorie, avec les sources capables de fournir chacun.
 - Période de 1 mois à l'historique complet, choix des sources, croisement activable, **export Excel** en un clic.
+- **Graphique avancé** (fiche actif) : chandeliers japonais ou ligne, volumes, moyennes mobiles 20 / 50, bandes de Bollinger, RSI 14 et MACD (12, 26, 9) dans des panneaux synchronisés, réticule et infobulle OHLC.
+- **Variation du jour** dans la liste de suivi et le tableau, **fourchette sur 52 semaines** sur la fiche actif.
+- **Carte des performances** : une case par actif, colorée selon la variation du jour ou de la période.
+- **Portefeuille** : positions (quantité, prix de revient), valeur, plus ou moins-value latente par devise et répartition.
+- **Alertes de cours** : seuil au-dessus ou en dessous, vérifié à chaque actualisation, bandeau quand il est franchi.
+- **Actualisation automatique** chaque minute, raccourci `/` pour chercher, **export CSV** de l'historique (OHLCV).
 
 Options : `--port 8080`, `--host`, `--no-browser`, `--csv-dir`, `--log-file`, `-v`.
 

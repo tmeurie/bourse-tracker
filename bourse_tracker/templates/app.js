@@ -2,7 +2,7 @@
 (() => {
   "use strict";
   const { n1, n2, fDate, pct, plainPct, num, esc, parseDay, color, metrics, correlation,
-          lineChart, legend, trendCell, perfCell, consensusGlyph, sparkline } = BT;
+          lineChart, priceChart, dayChange, legend, trendCell, perfCell, consensusGlyph, sparkline } = BT;
   const $ = (sel, root = document) => root.querySelector(sel);
   const store = {
     get(k, d) { try { const v = localStorage.getItem("bt." + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
@@ -26,7 +26,7 @@
   const inst = id => CFG.instruments.find(i => i.id === id);
   const label = id => inst(id)?.name || id;
   const slotOf = id => S.watch.find(w => w.id === id)?.slot;
-  const save = () => ["watch", "period", "sources", "cross", "compare", "ref"].forEach(k => store.set(k, S[k]));
+  const save = () => ["watch", "period", "sources", "cross", "compare", "ref", "chart", "alerts", "portfolio", "auto", "heat"].forEach(k => store.set(k, S[k]));
   const periodText = () => PERIODS[S.period][1];
   const srcLabel = name => CFG.sources.find(s => s.name === name)?.label || name;
 
@@ -39,7 +39,7 @@
   }
   const query = ids => ({ tickers: ids.join(","), period: S.period, sources: S.sources.join(","), cross: S.cross ? 1 : 0 });
 
-  async function reload() {
+  async function reload(fresh = false) {
     const ids = S.watch.map(w => w.id);
     const seq = ++loadSeq;
     updateExport();
@@ -47,11 +47,13 @@
     ui.loading = true;
     setStatus("loading", `Chargement de ${ids.length} actif${ids.length > 1 ? "s" : ""}${S.cross ? " et croisement des sources" : ""}…`);
     try {
-      const res = await api("/api/prices", query(ids));
+      const res = await api("/api/prices", { ...query(ids), ...(fresh ? { maxage: 55 } : {}) });
       if (seq !== loadSeq) return;  // une requête plus récente a été lancée
       data.clear(); errors.clear();
       for (const a of res.assets) data.set(a.ticker, { ...a, t: a.dates.map(parseDay) });
       for (const [t, e] of Object.entries(res.errors)) errors.set(t, e);
+      $("#updated").textContent = `Mis à jour à ${new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}`;
+      checkAlerts();
       setStatus(errors.size ? "error" : "", errors.size
         ? `Données indisponibles pour ${[...errors.keys()].join(", ")}. Vérifiez le symbole ou activez une autre source.` : "");
     } catch (e) {
@@ -73,6 +75,9 @@
     const a = $("#export");
     a.href = ids.length ? `/api/report.xlsx?${new URLSearchParams(query(ids))}` : "#";
     a.setAttribute("aria-disabled", String(!ids.length));
+    const c = $("#export-csv");
+    c.href = ids.length ? `/api/prices.csv?${new URLSearchParams(query(ids))}` : "#";
+    c.setAttribute("aria-disabled", String(!ids.length));
   }
 
   // ------------------------------------------------------------ Liste de suivi
@@ -120,8 +125,9 @@
     $("#watch").innerHTML = S.watch.length ? S.watch.map(w => {
       const a = data.get(w.id);
       const m = a ? metrics(a.close) : {};
-      const pf = m.perf == null ? '<span class="pf"></span>'
-        : `<span class="pf ${m.perf >= 0 ? "up" : "down"}">${m.perf >= 0 ? "▲" : "▼"} ${pct(m.perf)}</span>`;
+      const day = a ? dayChange(a.close) : null;
+      const pf = day == null ? '<span class="pf"></span>'
+        : `<span class="pf ${day >= 0 ? "up" : "down"}" title="Variation du jour">${day >= 0 ? "▲" : "▼"} ${pct(day, n2)}</span>`;
       return `<li class="${view === "actif" && arg === w.id ? "active" : ""}">
         <a href="#/actif/${encodeURIComponent(w.id)}"><span class="serie" style="background:${color(w.slot)}"></span>
           <span class="id ticker">${esc(w.id)}</span><span class="nm">${esc(label(w.id))}</span>
@@ -205,6 +211,7 @@
     if (view === "actif") renderAsset(host, arg);
     else if (view === "comparer") renderCompare(host, arg);
     else if (view === "catalogue") renderCatalogue(host);
+    else if (view === "portefeuille") renderPortfolio(host);
     else renderOverview(host);
   }
 
@@ -226,7 +233,7 @@
 
   // ------------------------------------------------------------ Vue d'ensemble
   const COLS = [
-    { key: "ticker", label: "Actif" }, { key: "last", label: "Dernier cours" }, { key: "perf", label: "Performance" },
+    { key: "ticker", label: "Actif" }, { key: "last", label: "Dernier cours" }, { key: "day", label: "Var. jour" }, { key: "perf", label: "Performance" },
     { key: "vol", label: "Volatilité annualisée" }, { key: "dd", label: "Baisse max." },
     { key: "trend", label: "Tendance" }, { key: "nsrc", label: "Sources" },
   ];
@@ -244,6 +251,9 @@
       <p class="lede">${ranked.length > 1 ? `Performance comparée en base 100. ${esc(worst.a.name)} ferme la marche avec ${pct(worst.m.perf)}.` : "Performance en base 100."}</p>
       <div class="row"><ul class="legend" id="lg" aria-label="Afficher ou masquer un actif"></ul></div>
       <div class="chart" id="ch"></div>
+      <section aria-labelledby="t-heat"><div class="row"><div><h2 id="t-heat">Carte des performances</h2>
+        <p class="sub" id="heat-sub"></p></div><div class="ranges" id="heat-mode" role="group" aria-label="Mesure affichée"></div></div>
+        <div class="heat" id="heat"></div></section>
       <section aria-labelledby="t-ind"><h2 id="t-ind">Indicateurs</h2>
         <p class="sub">Calculés ${periodText()}. Cliquez sur une ligne pour ouvrir la fiche de l'actif.</p>
         <div class="table-wrap"><table id="tbl"></table></div></section>`;
@@ -260,9 +270,10 @@
       });
     };
     draw();
+    renderHeat(list);
 
     const drawTable = () => {
-      const rows = list.map(a => ({ a, ...metrics(a.close), ticker: a.ticker, trend: a.trend, nsrc: a.crosscheck?.n_sources ?? 1 }));
+      const rows = list.map(a => ({ a, ...metrics(a.close), day: dayChange(a.close), ticker: a.ticker, trend: a.trend, nsrc: a.crosscheck?.n_sources ?? 1 }));
       const { key, dir } = ui.sort;
       rows.sort((p, q) => {
         const u = p[key], v = q[key];
@@ -278,7 +289,7 @@
       }).join("") + "</tr></thead><tbody>" + rows.map(x => `<tr class="clickable" data-t="${esc(x.ticker)}">
         <td><a class="asset" href="#/actif/${encodeURIComponent(x.ticker)}"><span class="swatch" style="background:${x.a.color}"></span>
           <span><span class="ticker">${esc(x.ticker)}</span><span class="nm-small">${esc(x.a.name)}</span></span></a></td>
-        <td>${num(x.last)}</td><td>${perfCell(x.perf, maxAbs)}</td><td>${plainPct(x.vol)}</td><td>${pct(x.dd)}</td>
+        <td>${num(x.last)}</td><td class="${x.day == null ? "" : x.day >= 0 ? "up" : "down"}">${x.day == null ? "—" : (x.day >= 0 ? "▲ " : "▼ ") + pct(x.day, n2)}</td><td>${perfCell(x.perf, maxAbs)}</td><td>${plainPct(x.vol)}</td><td>${pct(x.dd)}</td>
         <td>${trendCell(x.trend)}</td><td>${reliability(x.a)}</td></tr>`).join("") + "</tbody>";
       tbl.querySelectorAll("th button").forEach(b => b.addEventListener("click", () => {
         const k = b.dataset.k;
@@ -292,6 +303,134 @@
     drawTable();
   }
 
+  // ------------------------------------------------------------ Carte de chaleur
+  function renderHeat(list) {
+    const modes = [["day", "Jour"], ["period", "Période"]];
+    $("#heat-mode").innerHTML = modes.map(([k, l]) => `<button type="button" data-k="${k}" aria-pressed="${S.heat === k}">${l}</button>`).join("");
+    $("#heat-mode").querySelectorAll("button").forEach(b => b.addEventListener("click", () => { S.heat = b.dataset.k; save(); renderHeat(list); }));
+    $("#heat-sub").textContent = S.heat === "day"
+      ? "Variation de la dernière séance. Plus la case est saturée, plus le mouvement est fort."
+      : `Performance ${periodText()}. Plus la case est saturée, plus le mouvement est fort.`;
+    const vals = list.map(a => ({ a, v: S.heat === "day" ? dayChange(a.close) : metrics(a.close).perf }));
+    const scale = Math.max(S.heat === "day" ? 2 : 10, ...vals.map(x => Math.abs(x.v ?? 0)));
+    $("#heat").innerHTML = vals.sort((p, q) => (q.v ?? -1e9) - (p.v ?? -1e9)).map(({ a, v }) => {
+      const k = v == null ? 0 : Math.round(12 + Math.min(1, Math.abs(v) / scale) * 58);
+      const bg = v == null ? "var(--panel)" : `color-mix(in oklab, var(--${v >= 0 ? "up" : "down"}) ${k}%, var(--panel))`;
+      return `<a class="tile" href="#/actif/${encodeURIComponent(a.ticker)}" style="background:${bg}">
+        <span class="ticker">${esc(a.ticker)}</span><span class="nm">${esc(a.name)}</span>
+        <b>${v == null ? "—" : (v >= 0 ? "▲ " : "▼ ") + pct(v, S.heat === "day" ? n2 : n1)}</b></a>`;
+    }).join("");
+  }
+
+  // ------------------------------------------------------------ Alertes de cours
+  function checkAlerts() {
+    const fired = [];
+    for (const al of S.alerts) {
+      const a = data.get(al.ticker);
+      if (!a || al.triggered) continue;
+      const last = metrics(a.close).last;
+      if (last == null) continue;
+      if ((al.op === "above" && last >= al.price) || (al.op === "below" && last <= al.price)) {
+        al.triggered = new Date().toISOString(); al.at = last; fired.push(al);
+      }
+    }
+    if (fired.length) { save(); showAlertBanner(fired); }
+  }
+  function showAlertBanner(fired) {
+    const el = $("#alert-banner");
+    el.innerHTML = `<span>${fired.map(al => `Alerte : ${esc(al.ticker)} est passé ${al.op === "above" ? "au-dessus de" : "en dessous de"} ${num(al.price)} (dernier cours ${num(al.at)}).`).join("<br>")}</span>
+      <button type="button" class="icon-btn" aria-label="Fermer">×</button>`;
+    el.hidden = false;
+    el.querySelector("button").addEventListener("click", () => { el.hidden = true; });
+  }
+  function renderAlerts(host, a) {
+    const mine = S.alerts.filter(al => al.ticker === a.ticker);
+    const last = metrics(a.close).last;
+    host.innerHTML = `<p class="sub">Vous êtes prévenu ici dès que le cours franchit le seuil, à chaque actualisation des données.</p>
+      <form class="alert-form" id="alert-form">
+        <label class="field">Prévenir quand le cours passe
+          <select id="al-op"><option value="above">au-dessus de</option><option value="below">en dessous de</option></select></label>
+        <input type="number" id="al-price" step="any" min="0" required aria-label="Seuil de prix" value="${last ? +(last * 1.05).toPrecision(4) : ""}">
+        <button type="submit" class="btn primary">Créer l'alerte</button></form>
+      ${mine.length ? `<ul class="alert-list">${mine.map(al => `<li>
+        <span>${al.op === "above" ? "Au-dessus de" : "En dessous de"} <b>${num(al.price)}</b></span>
+        <span class="${al.triggered ? "badge warn" : "badge"}">${al.triggered ? `Déclenchée à ${num(al.at)}` : "En attente"}</span>
+        <button type="button" class="icon-btn" data-del="${al.id}" aria-label="Supprimer l'alerte">×</button></li>`).join("")}</ul>`
+        : '<p class="sub">Aucune alerte pour cet actif.</p>'}`;
+    $("#alert-form").addEventListener("submit", e => {
+      e.preventDefault();
+      const price = parseFloat($("#al-price").value);
+      if (!(price > 0)) return;
+      S.alerts.push({ id: Date.now().toString(36), ticker: a.ticker, op: $("#al-op").value, price, triggered: null });
+      save(); checkAlerts(); renderAlerts(host, a);
+    });
+    host.querySelectorAll("[data-del]").forEach(b => b.addEventListener("click", () => {
+      S.alerts = S.alerts.filter(al => al.id !== b.dataset.del); save(); renderAlerts(host, a);
+    }));
+  }
+
+  // ------------------------------------------------------------ Portefeuille
+  function renderPortfolio(host) {
+    const list = assets();
+    const rows = S.portfolio.map(p => {
+      const a = list.find(x => x.ticker === p.ticker);
+      const last = a ? metrics(a.close).last : null;
+      const value = last == null ? null : last * p.qty, cost = p.cost * p.qty;
+      return { p, a, last, value, cost, pnl: value == null ? null : value - cost, pnlPct: value == null || !cost ? null : (value / cost - 1) * 100,
+               day: a ? dayChange(a.close) : null, cur: a?.currency || inst(p.ticker)?.currency || "" };
+    });
+    const byCur = {};
+    for (const r of rows) if (r.value != null) { const t = (byCur[r.cur] ||= { value: 0, cost: 0 }); t.value += r.value; t.cost += r.cost; }
+    const options = S.watch.map(w => `<option value="${esc(w.id)}">${esc(w.id)} (${esc(label(w.id))})</option>`).join("");
+    host.innerHTML = `<h1>Portefeuille</h1>
+      <p class="lede">Suivez vos positions : valeur actuelle, plus ou moins-value latente et répartition. Les positions restent enregistrées dans ce navigateur.</p>
+      <div class="totals">${Object.keys(byCur).length ? Object.entries(byCur).map(([cur, t]) => {
+        const pnl = t.value - t.cost, pp = t.cost ? pnl / t.cost * 100 : 0;
+        return `<div><dt>Valeur totale${cur ? " en " + esc(cur) : ""}</dt><dd>${num(t.value)}</dd>
+          <dt>Plus ou moins-value</dt><dd class="${pnl >= 0 ? "up" : "down"}">${pnl >= 0 ? "+" : "−"}${num(Math.abs(pnl))} (${pct(pp)})</dd></div>`;
+      }).join("") : ""}</div>
+      ${rows.length ? `<div class="alloc" id="alloc" aria-label="Répartition du portefeuille"></div><ul class="legend" id="alloc-lg"></ul>` : ""}
+      <section aria-labelledby="t-pos"><h2 id="t-pos">Positions</h2>
+        ${rows.length ? `<div class="table-wrap"><table><thead><tr><th scope="col">Actif</th><th scope="col">Quantité</th><th scope="col">Prix de revient</th>
+          <th scope="col">Cours</th><th scope="col">Var. jour</th><th scope="col">Valeur</th><th scope="col">Plus ou moins-value</th><th scope="col"><span class="sr-only">Action</span></th></tr></thead><tbody>
+          ${rows.map(r => `<tr><td><a class="asset" href="#/actif/${encodeURIComponent(r.p.ticker)}"><span class="swatch" style="background:${color(slotOf(r.p.ticker))}"></span>
+            <span><span class="ticker">${esc(r.p.ticker)}</span><span class="nm-small">${esc(label(r.p.ticker))}</span></span></a></td>
+            <td>${n2.format(r.p.qty).replace(/,00$/, "")}</td><td>${num(r.p.cost)}</td><td>${r.last == null ? "indisponible" : num(r.last)}</td>
+            <td class="${r.day == null ? "" : r.day >= 0 ? "up" : "down"}">${r.day == null ? "—" : pct(r.day, n2)}</td>
+            <td>${r.value == null ? "—" : num(r.value) + (r.cur ? " " + esc(r.cur) : "")}</td>
+            <td class="${r.pnl == null ? "" : r.pnl >= 0 ? "up" : "down"}">${r.pnl == null ? "—" : `${r.pnl >= 0 ? "+" : "−"}${num(Math.abs(r.pnl))} (${pct(r.pnlPct)})`}</td>
+            <td><button type="button" class="icon-btn" data-del="${r.p.id}" aria-label="Supprimer la position ${esc(r.p.ticker)}">×</button></td></tr>`).join("")}
+          </tbody></table></div>` : '<p class="sub">Aucune position pour l\'instant.</p>'}</section>
+      <section aria-labelledby="t-add"><h2 id="t-add">Ajouter une position</h2>
+        ${S.watch.length ? `<form class="alert-form" id="pos-form">
+          <label class="field">Actif <select id="pos-t">${options}</select></label>
+          <label class="field">Quantité <input type="number" id="pos-q" step="any" min="0" required></label>
+          <label class="field">Prix de revient unitaire <input type="number" id="pos-c" step="any" min="0" required></label>
+          <button type="submit" class="btn primary">Ajouter la position</button></form>
+          <p class="sub">Seuls les actifs de votre liste de suivi peuvent être ajoutés.</p>` : '<p class="sub">Ajoutez d\'abord un actif à votre liste de suivi.</p>'}</section>`;
+    // Répartition par actif (une barre empilée, mêmes couleurs que partout ailleurs)
+    const valued = rows.filter(r => r.value != null && r.value > 0);
+    if (valued.length && Object.keys(byCur).length === 1) {
+      const total = valued.reduce((s, r) => s + r.value, 0);
+      $("#alloc").innerHTML = valued.map(r => `<span style="flex:${r.value / total};background:${color(slotOf(r.p.ticker))}" title="${esc(r.p.ticker)} : ${pct(r.value / total * 100).replace("+", "")}"></span>`).join("");
+      $("#alloc-lg").innerHTML = valued.map(r => `<li><span class="key" style="background:${color(slotOf(r.p.ticker))}"></span>${esc(r.p.ticker)} ${n1.format(r.value / total * 100)} %</li>`).join("");
+    } else if ($("#alloc")) {
+      $("#alloc").remove();
+      $("#alloc-lg").innerHTML = valued.length ? "<li>Répartition non affichée : les positions sont dans plusieurs devises.</li>" : "";
+    }
+    $("#pos-form")?.addEventListener("submit", e => {
+      e.preventDefault();
+      const qty = parseFloat($("#pos-q").value), cost = parseFloat($("#pos-c").value);
+      if (!(qty > 0) || !(cost >= 0)) return;
+      S.portfolio.push({ id: Date.now().toString(36), ticker: $("#pos-t").value, qty, cost });
+      save(); renderPortfolio(host);
+    });
+    if ($("#pos-t") && route().arg) $("#pos-t").value = route().arg;
+    host.querySelectorAll("[data-del]").forEach(b => b.addEventListener("click", () => {
+      S.portfolio = S.portfolio.filter(p => p.id !== b.dataset.del); save(); renderPortfolio(host);
+    }));
+  }
+
   // ------------------------------------------------------------ Fiche actif
   function renderAsset(host, id) {
     const a = assets().find(x => x.ticker === id);
@@ -303,33 +442,54 @@
       return;
     }
     const m = metrics(a.close);
+    const day = dayChange(a.close);
     const others = S.watch.map(w => w.id).filter(x => x !== id && data.has(x));
+    // Fourchette des 52 dernières semaines (ou de la période si elle est plus courte)
+    const lastT = a.t[a.t.length - 1];
+    const yearIdx = a.t.findIndex(t => t >= lastT - 365 * 864e5);
+    const yr = a.close.slice(Math.max(0, yearIdx)).filter(v => v != null);
+    const yLo = Math.min(...yr), yHi = Math.max(...yr);
+    const pos = yHi > yLo ? (m.last - yLo) / (yHi - yLo) * 100 : 50;
+    const span = a.t.length && (lastT - a.t[0]) / 864e5 >= 360 ? "52 semaines" : "la période";
+    const lastVol = [...a.volume].reverse().find(v => v);
     host.innerHTML = `<div class="asset-head"><div><h1>${esc(a.name)}</h1>
         <p class="ident">${esc(a.ticker)}, ${esc(a.category)}${a.currency ? `, cotation en ${esc(a.currency)}` : ""}</p></div>
         <div class="actions">${others.length ? `<a class="btn" href="#/comparer/${encodeURIComponent([id, others[0]].join(","))}">Comparer avec ${esc(others[0])}</a>` : ""}
         <button type="button" class="btn" id="rm">Retirer de la liste</button></div></div>
       <div class="row"><dl class="stats">${[
-        ["Dernier cours", num(m.last)], ["Performance", pct(m.perf)], ["Plus haut", num(m.hi)], ["Plus bas", num(m.lo)],
-        ["Volatilité annualisée", plainPct(m.vol)], ["Baisse max.", pct(m.dd)], ["Tendance", trendCell(a.trend)],
+        ["Dernier cours", num(m.last)],
+        ["Variation du jour", day == null ? "—" : `<span class="${day >= 0 ? "up" : "down"}">${day >= 0 ? "▲" : "▼"} ${pct(day, n2)}</span>`],
+        ["Performance", pct(m.perf)], ["Volatilité annualisée", plainPct(m.vol)], ["Baisse max.", pct(m.dd)],
+        ["Volume", lastVol ? n1.format(lastVol / 1e6).replace(/,0$/, "") + " M" : "—"], ["Tendance", trendCell(a.trend)],
       ].map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl></div>
-      <ul class="legend" id="lg"></ul><div class="chart" id="ch"></div>
+      <div class="range52" aria-label="Position du cours dans sa fourchette sur ${span}">
+        <span class="lab">Plus bas ${span}<b>${num(yLo)}</b></span>
+        <span class="track"><span class="mark" style="left:${pos.toFixed(1)}%"></span></span>
+        <span class="lab r">Plus haut ${span}<b>${num(yHi)}</b></span></div>
+      <div class="chart-tools"><div class="ranges" id="ct-mode" role="group" aria-label="Type de graphique"></div>
+        <ul class="toggles" id="ct-show" aria-label="Indicateurs affichés"></ul></div>
+      <div class="chart" id="ch"></div>
+      <section aria-labelledby="t-al"><h2 id="t-al">Alertes de cours</h2><div id="alerts-box"></div></section>
       <section aria-labelledby="t-rel"><h2 id="t-rel">Fiabilité des données</h2><div id="rel"></div></section>`;
     $("#rm").addEventListener("click", () => removeTicker(id));
 
-    const lines = [
-      { key: "close", name: "Cours de clôture", color: "var(--ink)" },
-      { key: "mm20", name: "Moyenne mobile 20 j", color: "var(--s1)", dash: true },
-      { key: "mm50", name: "Moyenne mobile 50 j", color: "var(--s2)", dash: true },
-    ];
+    const TOGGLES = [["mm20", "MM 20", "var(--s1)"], ["mm50", "MM 50", "var(--s2)"], ["bb", "Bollinger", "var(--s7)"],
+      ["volume", "Volume", "var(--muted)"], ["rsi", "RSI", "var(--s7)"], ["macd", "MACD", "var(--s1)"]];
     const draw = () => {
-      legend($("#lg"), lines, ui.detailHidden, draw);
-      lineChart($("#ch"), {
-        series: lines.filter(l => !ui.detailHidden.has(l.key)).map(l => ({ ...l, points: a.t.map((t, k) => [t, a[l.key][k]]) })),
-        height: 320, label: `Cours de ${a.ticker} et moyennes mobiles`,
-        yFmt: v => n2.format(v).replace(/,00$/, ""), tipFmt: num,
-      });
+      $("#ct-mode").innerHTML = [["candles", "Chandeliers"], ["line", "Ligne"]].map(([k, l]) =>
+        `<button type="button" data-k="${k}" aria-pressed="${S.chart.mode === k}">${l}</button>`).join("");
+      $("#ct-mode").querySelectorAll("button").forEach(b => b.addEventListener("click", () => { S.chart.mode = b.dataset.k; save(); draw(); }));
+      $("#ct-show").innerHTML = TOGGLES.map(([k, l, c]) => `<li><button type="button" data-k="${k}" aria-pressed="${S.chart.show.includes(k)}">
+        <span class="key" style="background:${c}"></span>${l}</button></li>`).join("");
+      $("#ct-show").querySelectorAll("button").forEach(b => b.addEventListener("click", () => {
+        const k = b.dataset.k;
+        S.chart.show = S.chart.show.includes(k) ? S.chart.show.filter(x => x !== k) : [...S.chart.show, k];
+        save(); draw();
+      }));
+      priceChart($("#ch"), a, { mode: S.chart.mode, show: new Set(S.chart.show), label: `Cours de ${a.ticker}` });
     };
     draw();
+    renderAlerts($("#alerts-box"), a);
     renderReliability($("#rel"), a);
   }
 
@@ -518,6 +678,28 @@
     S.cross = store.get("cross", true);
     S.compare = store.get("compare", []);
     S.ref = store.get("ref", null);
+    S.chart = store.get("chart", null) || { mode: "candles", show: ["mm20", "mm50", "volume"] };
+    S.alerts = store.get("alerts", []);
+    S.portfolio = store.get("portfolio", []);
+    S.auto = store.get("auto", false);
+    S.heat = store.get("heat", "day");
+
+    // Rafraîchissement automatique (données de moins d'une minute)
+    let autoTimer = null;
+    const setAuto = on => {
+      S.auto = on; save(); $("#auto").checked = on;
+      clearInterval(autoTimer);
+      if (on) autoTimer = setInterval(() => { if (!document.hidden) reload(true); }, 60000);
+    };
+    $("#auto").addEventListener("change", e => setAuto(e.target.checked));
+    setAuto(S.auto);
+
+    // Raccourcis : « / » pour chercher, Échap pour quitter la recherche
+    document.addEventListener("keydown", e => {
+      const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName);
+      if (e.key === "/" && !typing) { e.preventDefault(); $("#search").focus(); }
+      else if (e.key === "Escape" && document.activeElement === $("#search")) $("#search").blur();
+    });
 
     $("#search").addEventListener("input", () => { activeResult = -1; showResults(); });
     $("#search").addEventListener("blur", () => setTimeout(closeResults, 100));
