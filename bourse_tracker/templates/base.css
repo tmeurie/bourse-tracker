@@ -1,39 +1,31 @@
 /* Styles partagés : tableau de bord HTML et application web. */
+/* Direction artistique « Consensus » (thème sombre uniquement).
+   Les noms reprennent les variables Figma : fond, panneau, texte/*, marque, laiton/*, hausse, baisse, serie/1-8. */
 :root {
-  color-scheme: light;
-  --bg: #f7f8fa;
-  --panel: #ffffff;
-  --ink: #15233f;
-  --ink-2: #4a5672;
-  --muted: #6f7a91;
-  --rule: #dde2ea;
-  --grid: #e9edf2;
-  --row-hover: #eef2f8;
-  --row-active: #e3eaf6;
-  --up: #1a7f4b;
-  --down: #c43c3b;
-  --focus: #2a78d6;
-  --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100;
-  --s5: #e87ba4; --s6: #008300; --s7: #6250d6; --s8: #e34948;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    color-scheme: dark;
-    --bg: #12161d;
-    --panel: #181d26;
-    --ink: #e8ecf3;
-    --ink-2: #b6bdcc;
-    --muted: #8b93a5;
-    --rule: #2b323e;
-    --grid: #222833;
-    --row-hover: #1b212b;
-    --row-active: #222b3a;
-    --up: #3fb57a;
-    --down: #e66767;
-    --focus: #5b9cec;
-    --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500;
-    --s5: #d55181; --s6: #0ca30c; --s7: #9085e9; --s8: #e66767;
-  }
+  color-scheme: dark;
+  --bg: #0c1714;          /* fond */
+  --panel: #12201c;       /* panneau */
+  --row-hover: #172723;   /* survol */
+  --row-active: #1e322b;  /* selection */
+  --ink: #e7eee9;         /* texte/principal */
+  --ink-2: #b3c2ba;       /* texte/secondaire */
+  --muted: #8b9b93;       /* texte/discret */
+  --rule: #24352f;        /* trait */
+  --grid: #1b2a25;        /* grille */
+  --brand: #7cc4a4;       /* marque (vert menthe) */
+  --on-brand: #0c1714;    /* sur-marque */
+  --brass: #e0ad4f;       /* laiton/texte : le consensus */
+  --brass-mark: #d9a441;  /* laiton/repere */
+  --up: #4cbd83;          /* hausse */
+  --down: #ef7360;        /* baisse */
+  --focus: #e0ad4f;
+  --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500;
+  --s5: #d55181; --s6: #0ca30c; --s7: #9085e9; --s8: #e66767;
+  --espace-1: 4px; --espace-2: 8px; --espace-3: 12px; --espace-4: 16px;
+  --espace-6: 24px; --espace-8: 32px; --espace-12: 48px; --espace-16: 64px;
+  --rayon-s: 4px; --rayon-m: 8px; --rayon-l: 12px; --rayon-rond: 999px;
+  --font-ui: "Barlow", "Bahnschrift", "DIN Alternate", "Segoe UI", system-ui, sans-serif;
+  --font-ticker: "Barlow Condensed", "Bahnschrift Condensed", "Bahnschrift", "Arial Narrow", sans-serif;
 }
 
 * { box-sizing: border-box; }
@@ -41,7 +33,7 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--ink);
-  font-family: "Aptos", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  font-family: var(--font-ui);
   font-size: 15px;
   line-height: 1.5;
   font-variant-numeric: tabular-nums;
@@ -50,13 +42,14 @@ body {
 h2 { font-size: 1.25rem; font-weight: 600; margin: 0 0 4px; }
 .sub { color: var(--muted); font-size: .875rem; margin: 0 0 14px; }
 .up { color: var(--up); }
+.ticker { font-family: var(--font-ticker); font-weight: 600; letter-spacing: .02em; }
 .down { color: var(--down); }
 
 /* Sélecteur segmenté (périodes) */
 .ranges { display: inline-flex; border: 1px solid var(--rule); border-radius: 8px; padding: 2px; }
 .ranges button { font: inherit; font-size: .875rem; color: var(--ink-2); background: none; border: 0;
   padding: 5px 12px; border-radius: 6px; cursor: pointer; }
-.ranges button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+.ranges button[aria-pressed="true"] { background: var(--ink); color: var(--bg); font-weight: 500; }
 
 /* Légende cliquable */
 .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; list-style: none; margin: 0; padding: 0; }
@@ -73,10 +66,11 @@ h2 { font-size: 1.25rem; font-weight: 600; margin: 0 0 4px; }
 .chart svg:focus { outline: none; }
 .chart svg:focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; }
 .axis { fill: var(--muted); font-size: 12px; }
-.endlabel { fill: var(--ink-2); font-size: 12px; font-weight: 600; }
+.endlabel { fill: var(--ink-2); font-size: 12px; font-weight: 600; font-family: var(--font-ticker); }
+.axis.base { fill: var(--brass); }
 .tip { position: absolute; pointer-events: none; background: var(--panel); color: var(--ink);
   border: 1px solid var(--rule); border-radius: 8px; padding: 8px 10px; font-size: .8125rem;
-  box-shadow: 0 4px 16px rgba(10, 20, 40, .12); min-width: 170px; display: none; z-index: 2; }
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .35); min-width: 170px; display: none; z-index: 2; }
 .tip .d { color: var(--muted); margin-bottom: 4px; }
 .tip .r { display: flex; align-items: center; gap: 8px; }
 .tip .r span:nth-child(2) { flex: 1; }

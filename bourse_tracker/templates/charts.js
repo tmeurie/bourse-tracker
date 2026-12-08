@@ -117,8 +117,9 @@
     let svg = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" tabindex="0" role="img" aria-label="${esc(o.label)}">`;
     for (const v of yt) {
       const isBase = o.baseline != null && Math.abs(v - o.baseline) < 1e-9;
-      svg += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(${isBase ? "--muted" : "--grid"})" stroke-width="1"${isBase ? ' stroke-dasharray="3 3"' : ""}/>`;
-      svg += `<text class="axis" x="${m.l - 8}" y="${y(v) + 4}" text-anchor="end">${o.yFmt(v)}</text>`;
+      // Repère de base (100 ou 0) en laiton : la couleur du consensus
+      svg += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(${isBase ? "--brass-mark" : "--grid"})" stroke-width="${isBase ? 1.5 : 1}"/>`;
+      svg += `<text class="axis${isBase ? " base" : ""}" x="${m.l - 8}" y="${y(v) + 4}" text-anchor="end">${o.yFmt(v)}</text>`;
     }
     for (const [t, lab] of timeTicks(t0, t1, iw)) {
       svg += `<text class="axis" x="${x(t)}" y="${H - 8}" text-anchor="middle">${lab}</text>`;
@@ -215,6 +216,22 @@
            `<span class="${cls}">${v >= 0 ? "▲" : "▼"}</span> ${pct(v)}</span>`;
   }
 
+  /** Glyphe « consensus » : trois sources qui convergent vers la médiane. */
+  const consensusGlyph = (size = 14) =>
+    `<svg class="glyph" width="${size}" height="${size}" viewBox="0 0 14 14" aria-hidden="true"><path d="M1.5 3 L7 7 M1.5 7 L7 7 M1.5 11 L7 7 M7 7 H12.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/></svg>`;
+
+  /** Mini-courbe (sparkline) d'une série de cours, colorée par le sens de la variation. */
+  function sparkline(values, w = 64, h = 20) {
+    const c = values.filter(v => v != null);
+    if (c.length < 2) return "";
+    const step = Math.max(1, Math.floor(c.length / 60));
+    const pts = c.filter((_, i) => i % step === 0 || i === c.length - 1);
+    const lo = Math.min(...pts), hi = Math.max(...pts), span = hi - lo || 1;
+    const d = pts.map((v, i) => `${i ? "L" : "M"}${(1 + i / (pts.length - 1) * (w - 2)).toFixed(1)},${(h - 2 - (v - lo) / span * (h - 4)).toFixed(1)}`).join("");
+    const up = c[c.length - 1] >= c[0];
+    return `<svg class="spark" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true"><path d="${d}" fill="none" stroke="var(--${up ? "up" : "down"})" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
+  }
+
   global.BT = { DAY, n1, n2, fDate, sign, pct, plainPct, num, esc, parseDay, color, metrics, correlation,
-                lineChart, legend, trendCell, perfCell };
+                lineChart, legend, trendCell, perfCell, consensusGlyph, sparkline };
 })(window);

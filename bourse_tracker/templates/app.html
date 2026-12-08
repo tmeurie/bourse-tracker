@@ -4,17 +4,18 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Bourse Tracker</title>
+<meta name="theme-color" content="#0c1714">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='11' fill='%237cc4a4'/%3E%3Cpath d='M11 14 L25 24 M11 24 L25 24 M11 34 L25 24 M25 24 H37' stroke='%230c1714' stroke-width='3.4' stroke-linecap='round'/%3E%3Ccircle cx='25' cy='24' r='4.5' fill='%23d9a441'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="/static/base.css">
 <style>
-  :root { --warn: #9a5b00; --side-w: 296px; }
-  @media (prefers-color-scheme: dark) { :root { --warn: #e3a443; } }
+  :root { --warn: var(--brass); --side-w: 320px; }
   body { min-height: 100vh; }
   .app { display: grid; grid-template-columns: var(--side-w) minmax(0, 1fr); min-height: 100vh; }
 
   /* Barre latérale */
   .side { background: var(--panel); border-right: 1px solid var(--rule); padding: 18px 16px 24px;
     position: sticky; top: 0; height: 100vh; overflow-y: auto; display: flex; flex-direction: column; gap: 22px; }
-  .brand { font-weight: 650; font-size: 1.0625rem; display: flex; align-items: center; gap: 8px; }
+  .brand { font-weight: 600; font-size: 1.25rem; display: flex; align-items: center; gap: 10px; letter-spacing: -.01em; }
   .brand svg { flex: none; }
   .side h2 { font-size: .8125rem; font-weight: 600; color: var(--muted); margin: 0 0 8px; }
   .search { position: relative; }
@@ -36,13 +37,15 @@
   .watch li { display: flex; align-items: center; border-radius: 8px; }
   .watch li:hover { background: var(--row-hover); }
   .watch li.active { background: var(--row-active); }
-  .watch a { flex: 1; min-width: 0; display: grid; grid-template-columns: auto 1fr auto; gap: 0 9px; align-items: center;
-    padding: 7px 4px 7px 8px; color: var(--ink); text-decoration: none; }
-  .watch .swatch { grid-row: span 2; }
-  .watch .id { font-weight: 600; font-size: .9375rem; }
-  .watch .nm { color: var(--muted); font-size: .8125rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .watch .px { text-align: right; font-size: .875rem; }
-  .watch .pf { text-align: right; font-size: .8125rem; }
+  .watch a { flex: 1; min-width: 0; display: grid; grid-template-columns: 3px minmax(0, 1fr) auto auto;
+    grid-template-areas: "serie id spark px" "serie nm spark pf"; gap: 0 8px; align-items: center;
+    padding: 8px 4px 8px 10px; color: var(--ink); text-decoration: none; }
+  .watch .serie { grid-area: serie; align-self: stretch; border-radius: var(--rayon-rond); }
+  .watch .id { grid-area: id; font-size: 1.0625rem; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .watch .nm { grid-area: nm; color: var(--muted); font-size: .8125rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .watch .spark { grid-area: spark; }
+  .watch .px { grid-area: px; text-align: right; font-size: .9375rem; font-weight: 500; }
+  .watch .pf { grid-area: pf; text-align: right; font-size: .8125rem; }
   .icon-btn { font: inherit; color: var(--muted); background: none; border: 0; width: 28px; height: 28px; border-radius: 6px;
     cursor: pointer; flex: none; margin-right: 4px; }
   .icon-btn:hover { color: var(--ink); background: var(--grid); }
@@ -50,39 +53,40 @@
 
   .sources { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: .875rem; }
   .sources label { display: flex; gap: 8px; align-items: flex-start; cursor: pointer; }
-  .sources input { margin-top: 3px; accent-color: var(--s1); }
+  .sources input { margin-top: 3px; accent-color: var(--brand); }
   .sources .hint { display: block; color: var(--muted); font-size: .75rem; }
-  .sources .hint a { color: var(--s1); }
+  .sources .hint a { color: var(--brass); }
   .sources li.off label { cursor: not-allowed; color: var(--muted); }
   .switch { display: flex; gap: 10px; align-items: flex-start; font-size: .875rem; cursor: pointer; margin-bottom: 10px; }
-  .switch input { margin-top: 3px; accent-color: var(--s1); }
+  .switch input { margin-top: 3px; accent-color: var(--brand); }
   .switch small { display: block; color: var(--muted); font-size: .75rem; }
 
   /* Zone principale */
   .main { min-width: 0; display: flex; flex-direction: column; }
   .topbar { position: sticky; top: 0; z-index: 4; background: var(--bg); border-bottom: 1px solid var(--rule);
-    display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 10px 28px; }
-  .tabs { display: flex; gap: 4px; }
-  .tabs a { color: var(--ink-2); text-decoration: none; padding: 7px 12px; border-radius: 8px; font-size: .9375rem; }
-  .tabs a:hover { background: var(--row-hover); }
-  .tabs a[aria-current="page"] { color: var(--ink); background: var(--row-active); font-weight: 600; }
+    display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 4px 32px 0; min-height: 56px; }
+  .tabs { display: flex; gap: 22px; align-self: stretch; }
+  .tabs a { color: var(--ink-2); text-decoration: none; padding: 10px 2px 8px; font-size: .9375rem;
+    border-bottom: 3px solid transparent; display: flex; align-items: center; }
+  .tabs a:hover { color: var(--ink); }
+  .tabs a[aria-current="page"] { color: var(--ink); font-weight: 500; border-bottom-color: var(--brass-mark); }
   .controls { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
   .btn { font: inherit; font-size: .875rem; color: var(--ink); background: var(--panel); border: 1px solid var(--rule);
     border-radius: 8px; padding: 6px 12px; cursor: pointer; text-decoration: none; display: inline-flex; gap: 6px; align-items: center; }
   .btn:hover { border-color: var(--muted); }
-  .btn.primary { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+  .btn.primary { background: var(--brand); color: var(--on-brand); border-color: var(--brand); font-weight: 500; }
   .btn[aria-disabled="true"] { opacity: .5; pointer-events: none; }
 
   .status { margin: 14px 28px 0; font-size: .875rem; color: var(--ink-2); display: none; align-items: center; gap: 10px; }
   .status.show { display: flex; }
   .status.error { color: var(--down); }
-  .spinner { width: 14px; height: 14px; border: 2px solid var(--rule); border-top-color: var(--s1); border-radius: 50%;
+  .spinner { width: 14px; height: 14px; border: 2px solid var(--rule); border-top-color: var(--brass); border-radius: 50%;
     animation: spin .8s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
   @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } }
 
-  .view { padding: 8px 28px 56px; max-width: 1180px; }
-  .view h1 { font-size: clamp(1.5rem, 3vw, 2.2rem); line-height: 1.15; font-weight: 600; margin: 24px 0 0; max-width: 28ch; }
+  .view { padding: 8px 32px 64px; max-width: 1200px; }
+  .view h1 { font-size: clamp(1.75rem, 3.2vw, 2.5rem); line-height: 1.1; font-weight: 600; letter-spacing: -.01em; margin: 28px 0 0; max-width: 30ch; }
   .lede { color: var(--ink-2); margin: 10px 0 0; max-width: 70ch; }
   .view section { margin-top: 40px; }
   .row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin: 22px 0 8px; }
@@ -91,7 +95,8 @@
   .actions { display: flex; gap: 8px; flex-wrap: wrap; }
   .nm-small { display: block; color: var(--muted); font-size: .8125rem; font-weight: 400; }
 
-  .badge { display: inline-flex; align-items: center; gap: 5px; font-size: .8125rem; color: var(--ink-2); white-space: nowrap; }
+  .badge { display: inline-flex; align-items: center; gap: 5px; font-size: .8125rem; color: var(--muted); white-space: nowrap;
+    border: 1px solid currentColor; border-radius: var(--rayon-rond); padding: 1px 9px 1px 7px; }
   .badge.ok { color: var(--up); }
   .badge.warn { color: var(--warn); }
   .note { border-left: 3px solid var(--warn); padding: 6px 12px; color: var(--ink-2); font-size: .875rem; margin: 12px 0; max-width: 75ch; }
@@ -99,13 +104,14 @@
   .chips { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; padding: 0; margin: 0; }
   .chips button { font: inherit; font-size: .875rem; color: var(--ink-2); background: var(--panel); border: 1px solid var(--rule);
     border-radius: 999px; padding: 5px 12px 5px 9px; cursor: pointer; display: inline-flex; align-items: center; gap: 7px; }
-  .chips button[aria-pressed="true"] { color: var(--ink); border-color: var(--ink); font-weight: 600; }
+  .chips button[aria-pressed="true"] { color: var(--ink); border-color: var(--ink); background: var(--row-active); font-weight: 600; }
   .chips button[aria-pressed="false"] .swatch { opacity: .35; }
   .field { display: inline-flex; align-items: center; gap: 8px; font-size: .875rem; color: var(--ink-2); }
   select { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--rule); border-radius: 8px; padding: 5px 8px; }
 
   .best { font-weight: 700; }
-  .best::after { content: " \2605"; color: var(--s4); }
+  .best { color: var(--brass); }
+  .best::after { content: " \2605"; color: var(--brass); }
   table.matrix td { text-align: center; min-width: 84px; }
   table.matrix th { text-align: center; }
   table.matrix td:first-child, table.matrix th:first-child { text-align: left; }
@@ -131,8 +137,9 @@
 <div class="app">
   <aside class="side" aria-label="Liste de suivi et réglages">
     <div class="brand">
-      <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><rect width="22" height="22" rx="6" fill="var(--ink)"/>
-        <path d="M5 14.5l3.5-3.5 3 2.5L17 7.5" fill="none" stroke="var(--bg)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <svg width="28" height="28" viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="11" fill="var(--brand)"/>
+        <path d="M11 14 L25 24 M11 24 L25 24 M11 34 L25 24 M25 24 H37" stroke="var(--on-brand)" stroke-width="3.4" stroke-linecap="round" fill="none"/>
+        <circle cx="25" cy="24" r="4.5" fill="var(--brass-mark)" stroke="var(--on-brand)" stroke-width="2"/></svg>
       Bourse Tracker
     </div>
 

@@ -2,7 +2,7 @@
 (() => {
   "use strict";
   const { n1, n2, fDate, pct, plainPct, num, esc, parseDay, color, metrics, correlation,
-          lineChart, legend, trendCell, perfCell } = BT;
+          lineChart, legend, trendCell, perfCell, consensusGlyph, sparkline } = BT;
   const $ = (sel, root = document) => root.querySelector(sel);
   const store = {
     get(k, d) { try { const v = localStorage.getItem("bt." + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
@@ -120,11 +120,13 @@
     $("#watch").innerHTML = S.watch.length ? S.watch.map(w => {
       const a = data.get(w.id);
       const m = a ? metrics(a.close) : {};
-      const pf = m.perf == null ? "" : `<span class="pf ${m.perf >= 0 ? "up" : "down"}">${pct(m.perf)}</span>`;
+      const pf = m.perf == null ? '<span class="pf"></span>'
+        : `<span class="pf ${m.perf >= 0 ? "up" : "down"}">${m.perf >= 0 ? "▲" : "▼"} ${pct(m.perf)}</span>`;
       return `<li class="${view === "actif" && arg === w.id ? "active" : ""}">
-        <a href="#/actif/${encodeURIComponent(w.id)}"><span class="swatch" style="background:${color(w.slot)}"></span>
-          <span class="id">${esc(w.id)}</span><span class="px">${a ? num(m.last) : errors.has(w.id) ? "indisponible" : "…"}</span>
-          <span class="nm">${esc(label(w.id))}</span>${pf || "<span></span>"}</a>
+        <a href="#/actif/${encodeURIComponent(w.id)}"><span class="serie" style="background:${color(w.slot)}"></span>
+          <span class="id ticker">${esc(w.id)}</span><span class="nm">${esc(label(w.id))}</span>
+          ${a ? sparkline(a.close, 52, 20) : '<span class="spark"></span>'}
+          <span class="px">${a ? num(m.last) : errors.has(w.id) ? "indisponible" : "…"}</span>${pf}</a>
         <button type="button" class="icon-btn" data-remove="${esc(w.id)}" aria-label="Retirer ${esc(w.id)} de la liste">×</button></li>`;
     }).join("") : '<li class="nm" style="padding:6px 8px;color:var(--muted)">Aucun actif suivi.</li>';
     $("#watch").querySelectorAll("[data-remove]").forEach(b => b.addEventListener("click", () => removeTicker(b.dataset.remove)));
@@ -211,9 +213,9 @@
   function reliability(a) {
     const c = a.crosscheck;
     if (!c) return `<span class="badge">${esc(a.source)}</span>`;
-    const [cls, icon, text] = STATUS[c.status];
+    const [cls, , text] = STATUS[c.status];
     const n = `${c.n_sources} source${c.n_sources > 1 ? "s" : ""}`;
-    return `<span class="badge ${cls}" title="${text}">${icon} ${n}</span>`;
+    return `<span class="badge ${cls}" title="${text}">${consensusGlyph()} ${n}<span class="sr-only"> : ${text}</span></span>`;
   }
 
   function emptyState(host) {
@@ -275,7 +277,7 @@
         return `<th scope="col"${sorted}><button type="button" data-k="${c.key}">${c.label}${c.key === key ? (dir > 0 ? " ↑" : " ↓") : ""}</button></th>`;
       }).join("") + "</tr></thead><tbody>" + rows.map(x => `<tr class="clickable" data-t="${esc(x.ticker)}">
         <td><a class="asset" href="#/actif/${encodeURIComponent(x.ticker)}"><span class="swatch" style="background:${x.a.color}"></span>
-          <span>${esc(x.ticker)}<span class="nm-small">${esc(x.a.name)}</span></span></a></td>
+          <span><span class="ticker">${esc(x.ticker)}</span><span class="nm-small">${esc(x.a.name)}</span></span></a></td>
         <td>${num(x.last)}</td><td>${perfCell(x.perf, maxAbs)}</td><td>${plainPct(x.vol)}</td><td>${pct(x.dd)}</td>
         <td>${trendCell(x.trend)}</td><td>${reliability(x.a)}</td></tr>`).join("") + "</tbody>";
       tbl.querySelectorAll("th button").forEach(b => b.addEventListener("click", () => {
@@ -353,7 +355,7 @@
           return esc(src.label) + (src.available ? "" : ` (clé gratuite, variable ${esc(src.key_env)})`);
         }).join(", ")}.</p>`
       : n < 3 ? '<p class="sub">Aucune autre source gratuite ne couvre cet actif.</p>' : "";
-    host.innerHTML = `<p><span class="badge ${cls}">${icon} ${text}</span></p><p class="lede">${summary}</p>
+    host.innerHTML = `<p><span class="badge ${cls}">${consensusGlyph()} ${text}</span></p><p class="lede">${summary}</p>
       ${a.note ? `<p class="note">${esc(a.note)}</p>` : ""}${advice}
       <div class="table-wrap"><table><thead><tr><th scope="col">Source</th><th scope="col">Dernier cours</th><th scope="col">Date</th>
         <th scope="col">Écart moyen</th><th scope="col">Écart max.</th><th scope="col">Séances</th></tr></thead><tbody>
@@ -434,7 +436,7 @@
       ["Catégorie", x => x.a.category, esc, null], ["Sources", x => x.a, reliability, null],
     ];
     $("#side").innerHTML = `<thead><tr><th scope="col">Indicateur</th>${aligned.map(x =>
-      `<th scope="col"><span class="asset"><span class="swatch" style="background:${x.a.color}"></span>${esc(x.a.ticker)}</span></th>`).join("")}</tr></thead><tbody>`
+      `<th scope="col"><span class="asset"><span class="swatch" style="background:${x.a.color}"></span><span class="ticker">${esc(x.a.ticker)}</span></span></th>`).join("")}</tr></thead><tbody>`
       + ROWS.map(([name, get, fmt, rule]) => {
         const vals = aligned.map(get);
         const nums = vals.filter(v => typeof v === "number");
@@ -463,7 +465,7 @@
       + (pair ? ` Lien le plus marqué : ${aligned[pair.i].a.ticker} et ${aligned[pair.j].a.ticker} (corrélation ${word(pair.c)}, ${n2.format(pair.c)}).` : "");
     const cell = c => {
       if (c == null) return "<td>—</td>";
-      const hue = c >= 0 ? "--s1" : "--s2";
+      const hue = c >= 0 ? "--s1" : "--brass-mark";
       return `<td style="background:color-mix(in oklab, var(${hue}) ${Math.round(Math.abs(c) * 55)}%, transparent)">${n2.format(c)}</td>`;
     };
     $("#cor").innerHTML = `<thead><tr><th scope="col"><span class="sr-only">Actif</span></th>${aligned.map(x => `<th scope="col">${esc(x.a.ticker)}</th>`).join("")}</tr></thead>

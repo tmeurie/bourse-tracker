@@ -62,6 +62,17 @@ L'application s'ouvre dans le navigateur sur http://127.0.0.1:8000 (serveur loca
 
 Options : `--port 8080`, `--host`, `--no-browser`, `--csv-dir`, `--log-file`, `-v`.
 
+### Direction artistique « Consensus »
+
+L'interface suit une identité conçue dans Figma (variables, styles de texte, composants et écrans) puis reportée dans le code :
+
+- **Idée** : plusieurs sources convergent vers un cours médian. Le logo montre trois traits qui se rejoignent en un point laiton.
+- **Thème sombre uniquement** : fond vert nuit `#0C1714`, marque vert menthe `#7CC4A4`, une seule couleur d'accent, le laiton `#E0AD4F`, réservée au consensus (repère base 100, badge de fiabilité, meilleure valeur d'une comparaison).
+- **Typographie** : Barlow pour l'interface et les chiffres, Barlow Condensed pour les tickers, à la manière d'un tableau de cotation (Bahnschrift sous Windows si Barlow n'est pas installée).
+- **Accessibilité** : textes au-dessus de 4,5:1 de contraste, palette des graphiques validée pour les daltonismes, hausse et baisse toujours accompagnées d'un symbole ▲ ▼.
+
+Les noms des variables CSS (`--bg`, `--brand`, `--brass`…) correspondent aux variables Figma (`fond`, `marque`, `laiton/texte`…).
+
 ## Utilisation en ligne de commande
 
 ```bash
